@@ -1,0 +1,406 @@
+export type Seed = string;
+
+export type VisualSchool =
+  | 'minimalist'
+  | 'architectural'
+  | 'organic'
+  | 'signalist'
+  | 'mythic'
+  | 'computational'
+  | 'glitch'
+  | 'cartographic'
+  | 'chromatic'
+  | 'poetic'
+  | 'monastic'
+  | 'geological'
+  | 'oceanic'
+  | 'botanical'
+  | 'brutalist'
+  | 'astronomical'
+  | 'expressionist'
+  | 'ritual'
+  | 'noise-ecology'
+  | 'dream-logic';
+
+export type TopologyFamily =
+  | 'classic-grid'
+  | 'mosaic'
+  | 'dominant-field'
+  | 'nested'
+  | 'broken-grid'
+  | 'columnar'
+  | 'horizontal-score'
+  | 'atlas'
+  | 'palimpsest';
+
+export type Bounds = { x: number; y: number; width: number; height: number };
+export type TextCellBounds = { x: number; y: number; width: number; height: number };
+
+export type NodeStyle = {
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  opacity?: number;
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: number | string;
+  letterSpacing?: number;
+  textAnchor?: 'start' | 'middle' | 'end';
+  dominantBaseline?: 'auto' | 'middle' | 'hanging';
+  blendMode?: string;
+};
+
+export type NodeBase = {
+  id: string;
+  seed: Seed;
+  bounds: Bounds;
+  zIndex: number;
+  semanticRole: string;
+  style: NodeStyle;
+  children: SceneNode[];
+  locked?: boolean;
+};
+
+export type QuiltNode = NodeBase & {
+  type: 'quilt';
+  taxonomy: 'microquilt' | 'monoquilt' | 'recursive-quilt' | 'classic-quilt' | 'macroquilt';
+  compositionId: string;
+  nestedDocument?: QuiltDocument;
+};
+
+export type RegionNode = NodeBase & {
+  type: 'region';
+  label?: string;
+  regionKind: 'field' | 'void' | 'marginalia' | 'monument';
+  borderMode: 'full' | 'partial' | 'broken' | 'implied' | 'none';
+  areaWeight: number;
+};
+
+export type GlyphNode = NodeBase & {
+  type: 'glyph';
+  glyph: string;
+  speciesId: string;
+  materialId: string;
+  dialectMeaning: string;
+};
+
+export type TextureNode = NodeBase & {
+  type: 'texture';
+  pattern: string;
+  density: number;
+  glyphs: string[];
+};
+
+export type ConnectorNode = NodeBase & {
+  type: 'connector';
+  fromId: string;
+  toId: string;
+  relation: string;
+  glyph?: string;
+};
+
+export type VoidNode = NodeBase & {
+  type: 'void';
+  reason: string;
+  intentional: boolean;
+};
+
+export type TextNode = NodeBase & {
+  type: 'text';
+  text: string;
+  role: 'title' | 'annotation' | 'patchnote' | 'metadata';
+};
+
+export type SceneNode = QuiltNode | RegionNode | GlyphNode | TextureNode | ConnectorNode | VoidNode | TextNode;
+
+export type QuiltMetadata = {
+  title: string;
+  subject: string;
+  patchnote: string;
+  dialect: string;
+  createdBy: 'local-generator' | 'mutation' | 'import';
+  taxonomy: QuiltNode['taxonomy'];
+};
+
+export type SemanticField = {
+  subject: string;
+  invisibleSubject: string;
+  forces: string[];
+  tensions: string[];
+  transformations: string[];
+  materials: string[];
+  temporalStates: string[];
+  absences: string[];
+  motifs: string[];
+  physicalLaws: string[];
+  literalism: number;
+};
+
+export type GenerationControls = {
+  canvasWidth: number;
+  canvasHeight: number;
+  regionSizeVariance: number;
+  negativeSpaceRatio: number;
+  density: number;
+  textDensity: number;
+  textCompression: number;
+  recursionDepth: number;
+  scaleContrast: number;
+  asymmetry: number;
+  borderFrequency: number;
+  titleFrequency: number;
+  glyphPaletteSize: number;
+  schoolBlending: number;
+  disruptionIntensity: number;
+  motifRepetition: number;
+  connectorFrequency: number;
+  macroGlyphFrequency: number;
+  emojiMode: boolean;
+  wordlessMode: boolean;
+  maxNodeCount: number;
+};
+
+export type ArtDirection = {
+  primarySchool: VisualSchool;
+  secondarySchools: VisualSchool[];
+  dialect: string;
+  controls: GenerationControls;
+  paletteMood: string;
+  readingPath: string;
+  symbient: { name: string; kaomoji: string; philosophy: string; ecology: string };
+};
+
+export type QuiltPalette = {
+  background: string;
+  foreground: string;
+  accent: string;
+  muted: string;
+  void: string;
+  colors: string[];
+  primaryGlyphs: string[];
+  transitionGlyphs: string[];
+};
+
+export type GlyphMaterial = {
+  id: string;
+  family: 'density' | 'structure' | 'flow' | 'time' | 'emergence' | 'organic' | 'fracture' | 'focus' | 'dust-and-noise';
+  glyphs: string[];
+  meanings: string[];
+  visualBehavior: string;
+};
+
+export type GlyphSpecies = {
+  id: string;
+  name: string;
+  materialId: string;
+  candidateGlyphs: string[];
+  semanticRoles: string[];
+  visualWeight: number;
+  density: number;
+  persistence: number;
+  movementTendency: 'still' | 'flow' | 'branch' | 'orbit' | 'fracture';
+  affinity: string[];
+  repulsion: string[];
+  mutationOptions: string[];
+  nestingEligibility: number;
+  macroGlyphEligibility: number;
+  materialAttributes: {
+    mass: number;
+    brightness: number;
+    persistence: number;
+    temperature: number;
+    memory: number;
+    conductivity: number;
+    elasticity: number;
+    age: number;
+    noise: number;
+    pressure: number;
+    fragility: number;
+    directionality: number;
+    porosity: number;
+  };
+};
+
+export type RegionPlan = {
+  id: string;
+  seed: Seed;
+  bounds: Bounds;
+  role: 'dominant' | 'supporting' | 'marginal' | 'void' | 'monument';
+  semanticFocus: string;
+  areaWeight: number;
+  borderMode: RegionNode['borderMode'];
+  overlap?: boolean;
+};
+
+export type TopologyRelationship = {
+  id: string;
+  fromId: string;
+  toId: string;
+  relation: 'flow' | 'tension' | 'exchange' | 'echo' | 'threshold' | 'fracture' | 'root';
+  strength: number;
+};
+
+export type TopologyDefinition = {
+  family: TopologyFamily;
+  name: string;
+  description: string;
+  regionPlans: RegionPlan[];
+  relationships: TopologyRelationship[];
+  supportsOverlap: boolean;
+};
+
+export type CompositionPlan = {
+  topology: TopologyDefinition;
+  focalRegionId: string;
+  voidRegionIds: string[];
+  readingPaths: string[];
+  scaleBands: { id: string; min: number; max: number; label: string }[];
+};
+
+export type GenerationRecord = {
+  id: string;
+  seed: Seed;
+  subject: string;
+  presetId: string;
+  stageSeeds: Record<string, Seed>;
+  parentId?: string;
+  operation?: MutationOperation;
+  sequence: number;
+};
+
+export type TextRegionMetadata = {
+  id: string;
+  bounds: TextCellBounds;
+  semanticRole: string;
+  title?: string;
+  borderMode: 'full' | 'partial' | 'broken' | 'implied' | 'none';
+  locked?: boolean;
+  localLines: string[];
+};
+
+export type TextRelationship = {
+  id: string;
+  fromId: string;
+  toId: string;
+  relation: string;
+  glyph: string;
+  cell?: { x: number; y: number };
+};
+
+export type TextMacroGlyph = {
+  id: string;
+  kind: 'x' | 'diamond' | 'eye' | 'spiral' | 'arrow' | 'sigil';
+  bounds: TextCellBounds;
+  fillGlyph: string;
+  center?: { x: number; y: number };
+};
+
+export type TextNestedQuilt = {
+  id: string;
+  bounds: TextCellBounds;
+  semanticRole: string;
+  document: QuiltDocument;
+};
+
+export type TextQuiltDocument = {
+  schemaVersion: '2.0';
+  id: string;
+  generationSeed: Seed;
+  width: number;
+  height: number;
+  lines: string[];
+  semanticField: SemanticField;
+  regionMetadata: TextRegionMetadata[];
+  relationships: TextRelationship[];
+  glyphDialect: string;
+  nestedQuilts: TextNestedQuilt[];
+  macroGlyphs: TextMacroGlyph[];
+  generationHistory: GenerationRecord[];
+};
+
+export type MutationOperation =
+  | 'mutate-all'
+  | 'mutate-region'
+  | 'reroll-topology'
+  | 'mutate-palette'
+  | 'change-dialect'
+  | 'deepen-recursion'
+  | 'flatten-recursion'
+  | 'amplify-negative-space'
+  | 'monumentalize'
+  | 'fracture-region'
+  | 'merge-regions'
+  | 'invert-hierarchy'
+  | 'introduce-foreign-species'
+  | 'zoom-region'
+  | 'zoom-glyph'
+  | 'promote-nested'
+  | 'crossbreed'
+  | 'reroll-panel-contents'
+  | 'split-panel'
+  | 'widen-panel'
+  | 'heighten-panel'
+  | 'open-border'
+  | 'close-border'
+  | 'add-semantic-bridge'
+  | 'remove-semantic-bridge'
+  | 'increase-symbolic-compression'
+  | 'increase-textual-compression'
+  | 'increase-silence'
+  | 'increase-density'
+  | 'invert-density'
+  | 'convert-to-macro-glyph'
+  | 'mutate-patchnote';
+
+export type QualityWarning = {
+  code: string;
+  severity: 'info' | 'warning' | 'critical';
+  message: string;
+  advice: string;
+};
+
+export type QualityReport = {
+  overall: number;
+  scores: {
+    hierarchy: number;
+    contrast: number;
+    negativeSpace: number;
+    variety: number;
+    recursion: number;
+    connectivity: number;
+  };
+  warnings: QualityWarning[];
+  evaluatedNodeCount: number;
+};
+
+export type QuiltDocument = {
+  schemaVersion: '2.0';
+  id: string;
+  seed: Seed;
+  metadata: QuiltMetadata;
+  semanticField: SemanticField;
+  artDirection: ArtDirection;
+  palette: QuiltPalette;
+  glyphMaterials: GlyphMaterial[];
+  glyphSpecies: GlyphSpecies[];
+  topology: TopologyDefinition;
+  compositionPlan: CompositionPlan;
+  root: QuiltNode;
+  text: TextQuiltDocument;
+  generation: GenerationRecord;
+  quality: QualityReport;
+  history: GenerationRecord[];
+};
+
+export type GenerateInput = {
+  subject: string;
+  seed: Seed;
+  presetId?: string;
+  topologyFamily?: TopologyFamily;
+  controls?: Partial<GenerationControls>;
+  depth?: number;
+  nodeBudget?: number;
+  createdBy?: QuiltMetadata['createdBy'];
+};
+
+export type Stage<TInput, TOutput> = (input: TInput) => TOutput;
