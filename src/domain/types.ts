@@ -56,6 +56,38 @@ export type AtmosphereProfile = 'clear' | 'dust' | 'rain' | 'spores' | 'sparks' 
 export type AttachmentAnchor = 'top' | 'bottom' | 'left' | 'right' | 'interior' | 'exterior' | 'corner' | 'ledge' | 'cavity' | 'platform' | 'peak' | 'base' | 'path' | 'opening';
 export type ProceduralNodeKind = 'composition' | 'mass' | 'structure' | 'segment' | 'motif' | 'habitat' | 'connector' | 'void' | 'subscene' | 'surface' | 'atmosphere';
 
+export type CompositionGenome = {
+  semanticTheme: string;
+  silhouette: 'central-monument' | 'stepped-pyramid' | 'tapering-tower' | 'inverted-tower' | 'horizontal-megastructure' | 'archipelago' | 'clustered-settlement' | 'branching-canopy' | 'descending-roots' | 'hanging-mass' | 'cavity' | 'ring-enclosure' | 'corridor-network' | 'mountain' | 'valley' | 'layered-terrace' | 'twin-masses' | 'fragmented-ruin' | 'diagonal-ascent' | 'cascade' | 'radial-colony' | 'counterweights' | 'nested-enclosure' | 'spine-attachments' | 'field-monuments';
+  spatialGrowth: 'accretion' | 'branching' | 'extrusion' | 'stacking' | 'terracing' | 'budding' | 'subdivision' | 'erosion-first' | 'path-following' | 'gravity-driven' | 'support-driven' | 'radial-expansion' | 'edge-colonization' | 'cavity-carving' | 'bridge-first' | 'network-growth';
+  subdivision: 'floors' | 'chambers' | 'ribs' | 'terraces' | 'columns' | 'bays' | 'cavities' | 'strata' | 'nested-boxes' | 'branching-limbs' | 'cellular-partitions' | 'conduits' | 'shelves' | 'platforms' | 'tunnels' | 'hanging-pods';
+  attachment: 'gravity' | 'support' | 'invasion' | 'orbit' | 'threshold' | 'suspension' | 'edge-colonization';
+  connection: 'flow' | 'support' | 'root' | 'path' | 'tension' | 'signal' | 'threshold' | 'echo';
+  repetition: 'constant' | 'alternating' | 'grouped' | 'accelerating' | 'decelerating' | 'fibonacci' | 'syncopated' | 'mirrored' | 'interrupted' | 'clustered' | 'sparse-to-dense' | 'dense-to-sparse' | 'echo-mutation';
+  symmetry: SymmetryMode;
+  balance: 'focal' | 'distributed' | 'counterweighted' | 'diagonal' | 'unstable';
+  verticality: number;
+  porosity: number;
+  enclosure: number;
+  fragmentation: number;
+  aggregation: number;
+  hierarchy: { macro: number; meso: number; motif: number; micro: number };
+  scaleDistribution: number[];
+  materialSystem: CompositionMaterial[];
+  motifEcology: 'sparse' | 'layered' | 'nested' | 'colonizing' | 'ritual' | 'industrial' | 'inhabited' | 'residual';
+  voidSystem: 'central-chamber' | 'vertical-chasm' | 'horizontal-corridor' | 'halo' | 'courtyard' | 'multiple-apertures' | 'outside-sky' | 'tunnel' | 'wedge' | 'irregular-fracture' | 'nested-cavity' | 'negative-silhouette' | 'moat' | 'breathing-band';
+  historyOperators: string[];
+  exceptionalEvents: string[];
+  dialectSystem: 'inheritance' | 'districts' | 'strata' | 'bilingual' | 'monoculture';
+  localDialectVariance: number;
+  recursiveBehavior: 'echo' | 'inversion' | 'continuation' | 'secret' | 'fractal';
+  topologyMode: 'topology-guided' | 'freeform-growth' | 'network-spatialized' | 'void-first' | 'hybrid';
+  complexityBudget: number;
+  surpriseBudget: number;
+  legacyPanelExpression: 'structural' | 'subordinate' | 'disabled' | 'exposed';
+  palette: { mode: 'monochrome' | 'density'; size: number; hue: number; span: number; chroma: number; lightness: number; direction: 'lightness' | 'chroma' | 'inverted' };
+};
+
 export type CompositionDNA = {
   worldArchetype: string;
   primaryGrammar: CompositionGrammar;
@@ -72,6 +104,7 @@ export type CompositionDNA = {
   atmosphericProfile: AtmosphereProfile;
   recursiveProfile: { eligible: boolean; depth: number; chance: number };
   dialect: { structural: string[]; density: string[]; ornament: string[]; atmosphere: string[]; inhabitant: string[] };
+  genome: CompositionGenome;
 };
 
 export type ProceduralNode = {
@@ -86,7 +119,8 @@ export type ProceduralNode = {
   parentId?: string;
   material: CompositionMaterial;
   motifFamily?: string;
-  motifVariant?: 'micro' | 'small' | 'medium';
+  motifVariant?: 'micro' | 'small' | 'medium' | 'large';
+  localDialect?: Partial<CompositionDNA['dialect']>;
   attachment?: AttachmentAnchor;
   anchors: Partial<Record<AttachmentAnchor, { x: number; y: number }>>;
   visualWeight: number;
@@ -208,7 +242,7 @@ export type QuiltMetadata = {
   subject: string;
   patchnote: string;
   dialect: string;
-  createdBy: 'local-generator' | 'mutation' | 'import';
+  createdBy: 'local-generator' | 'mutation' | 'model-refinement' | 'model-extreme' | 'import';
   taxonomy: QuiltNode['taxonomy'];
 };
 
@@ -269,6 +303,9 @@ export type QuiltPalette = {
   colors: string[];
   primaryGlyphs: string[];
   transitionGlyphs: string[];
+  mode?: 'monochrome' | 'density';
+  density?: Record<string, number>;
+  paletteId?: string;
 };
 
 export type GlyphMaterial = {
@@ -489,6 +526,21 @@ export type QualityReport = {
   };
   warnings: QualityWarning[];
   evaluatedNodeCount: number;
+  dimensions?: { technical: number; aesthetic: number; novelty: number };
+};
+
+export type GenerationManifest = {
+  schemaVersion: '1.0';
+  generatorVersion: string;
+  documentId: string;
+  seed: Seed;
+  subject: string;
+  provenance: QuiltMetadata['createdBy'];
+  resolvedControls: GenerationControls;
+  genome?: CompositionGenome;
+  structuralSignature?: string;
+  quality?: QuiltDocument['quality'];
+  model?: { id: string; iterations: number; operationPlan?: unknown; baseSignature?: string };
 };
 
 export type QuiltDocument = {
@@ -509,6 +561,7 @@ export type QuiltDocument = {
   generation: GenerationRecord;
   quality: QualityReport;
   history: GenerationRecord[];
+  generationManifest?: GenerationManifest;
 };
 
 export type GenerateInput = {

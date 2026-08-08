@@ -12,6 +12,7 @@ import { evaluateQuality } from '../quality/critic';
 import { buildCompositionDNA } from './composition/dna';
 import { expandComposition } from './grammar/expand';
 import { populateSurfaceEcology } from './ecology/surface';
+import { buildPresentationPalette } from '../rendering/palette';
 
 function titleFor(subject: string, seed: Seed): string {
   const words = subject.replace(/[^a-z0-9 ]/gi, '').split(/\s+/).filter(Boolean).slice(0, 2);
@@ -44,8 +45,9 @@ export function generateQuilt(input: GenerateInput): QuiltDocument {
   const textTopology = generateTopology({ seed: deriveSeed(input.seed, 'topology'), family: input.topologyFamily ?? preset.topology, controls, semantic });
   const topology = legacyTopologyFromText(textTopology);
   const compositionPlan = compositionFromTopology(topology);
-  const ecology = buildGlyphEcology(deriveSeed(input.seed, 'ecology'), semantic, artDirection.primarySchool, controls.glyphPaletteSize, controls.emojiMode);
   const dna = buildCompositionDNA(deriveSeed(input.seed, 'composition-dna'), semantic, artDirection, preset.id, controls, input.mutationHint);
+  const ecology = buildGlyphEcology(deriveSeed(input.seed, 'ecology'), semantic, artDirection.primarySchool, controls.glyphPaletteSize, controls.emojiMode);
+  ecology.palette = buildPresentationPalette(deriveSeed(input.seed, 'palette'), ecology.palette, dna.genome);
   const composition = populateSurfaceEcology(expandComposition({ seed: input.seed, semantic, dna, topology: textTopology, controls, depth, nodeBudget }), deriveSeed(input.seed, 'surface-ecology'), semantic, controls);
   const metadata: QuiltMetadata = { title: titleFor(input.subject, input.seed), subject: input.subject.trim() || 'the Quilt Protocol awakening', patchnote: patchnoteFor(semantic, artDirection), dialect: artDirection.dialect, createdBy: input.createdBy ?? 'local-generator', taxonomy: controls.recursionDepth > 0 ? 'recursive-quilt' : 'classic-quilt' };
   const text = compileTextQuilt({ seed: input.seed, semantic, artDirection, materials: ecology.materials, species: ecology.species, topology: textTopology, controls, depth, nodeBudget, composition, metadata, nestedFactory: generateQuilt });
@@ -55,5 +57,6 @@ export function generateQuilt(input: GenerateInput): QuiltDocument {
   text.generationHistory = [generation];
   const document: QuiltDocument = { schemaVersion: '2.0', id: stableId(input.seed, 'quilt', 0), seed: input.seed, metadata, semanticField: semantic, artDirection, palette: ecology.palette, glyphMaterials: ecology.materials, glyphSpecies: ecology.species, topology, compositionPlan, root, proceduralComposition: composition, text, generation, quality: { overall: 0, scores: { hierarchy: 0, contrast: 0, negativeSpace: 0, variety: 0, recursion: 0, connectivity: 0, silhouette: 0, scaleContrast: 0, rhythm: 0, motifCoherence: 0, structuralIntegrity: 0, detailDistribution: 0, recursiveDiscoverability: 0, inhabitance: 0, materialCoherence: 0, novelty: 0 }, warnings: [], evaluatedNodeCount: countSceneNodes(root) }, history: [generation] };
   document.quality = evaluateQuality(document);
+  document.generationManifest = { schemaVersion: '1.0', generatorVersion: 'loom-programs-3', documentId: document.id, seed: document.seed, subject: document.metadata.subject, provenance: document.metadata.createdBy, resolvedControls: controls, genome: dna.genome, structuralSignature: composition.signature, quality: document.quality };
   return document;
 }

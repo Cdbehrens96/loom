@@ -119,13 +119,14 @@ function compileNested(input: TextCompilationInput, grid: TextGrid, plan: TextRe
 export function compileTextQuilt(input: TextCompilationInput): TextQuiltDocument {
   const width = input.topology.width; const height = input.topology.height;
   const grid = TextGrid.blank(width, height, ' ', input.controls.emojiMode);
-  if (!input.controls.wordlessMode) grid.alignedText({ x: 0, y: 0, width, height: 1 }, `#${word(input.metadata.title)}  ·  ${word(input.artDirection.dialect)}`, 'left', input.controls.emojiMode);
+  const legacyMode = input.composition.dna.genome.legacyPanelExpression;
+  if (!input.controls.wordlessMode && (legacyMode === 'structural' || legacyMode === 'exposed')) grid.alignedText({ x: 0, y: 0, width, height: 1 }, `#${word(input.metadata.title)}  ·  ${word(input.artDirection.dialect)}`, 'left', input.controls.emojiMode);
   const macroGlyphs: TextMacroGlyph[] = [];
   const nestedQuilts: TextNestedQuilt[] = [];
   for (let index = 0; index < input.topology.regions.length; index += 1) {
     const plan = input.topology.regions[index];
-    drawPanelContents(input, grid, plan, index);
-    if (plan.role !== 'void' && input.controls.macroGlyphFrequency > 0 && plan.width >= 16 && plan.height >= 8 && new SeededRandom(deriveSeed(plan.seed, 'macro')).bool(input.controls.macroGlyphFrequency * (plan.role === 'dominant' || plan.role === 'monument' ? 1.35 : 0.45))) {
+    if (legacyMode === 'structural' || legacyMode === 'exposed') drawPanelContents(input, grid, plan, index);
+    if (legacyMode === 'exposed' && plan.role !== 'void' && input.controls.macroGlyphFrequency > 0 && plan.width >= 16 && plan.height >= 8 && new SeededRandom(deriveSeed(plan.seed, 'macro')).bool(input.controls.macroGlyphFrequency * (plan.role === 'dominant' || plan.role === 'monument' ? 1.35 : 0.45))) {
       const macroBounds = { x: plan.x + Math.max(2, Math.floor(plan.width * 0.1)), y: plan.y + Math.max(2, Math.floor(plan.height * 0.22)), width: Math.max(7, Math.floor(plan.width * (0.26 + input.controls.scaleContrast * 0.14))), height: Math.max(5, Math.floor(plan.height * (0.38 + input.controls.scaleContrast * 0.12))) };
       const random = new SeededRandom(deriveSeed(plan.seed, 'macro-kind'));
       const fillGlyph = chooseGlyph(input, random, input.species[index % Math.max(1, input.species.length)]?.candidateGlyphs[0]);
@@ -133,7 +134,7 @@ export function compileTextQuilt(input: TextCompilationInput): TextQuiltDocument
       grid.transparentSpaceBlit(drawMacroGlyph(kind, macroBounds.width, macroBounds.height, fillGlyph, input.controls.emojiMode), macroBounds.x, macroBounds.y, input.controls.emojiMode);
       macroGlyphs.push({ id: stableId(plan.seed, 'macro', index), kind, bounds: macroBounds, fillGlyph, center: { x: macroBounds.x + Math.floor(macroBounds.width / 2), y: macroBounds.y + Math.floor(macroBounds.height / 2) } });
     }
-    drawBorder(grid, plan);
+    if (legacyMode === 'exposed' || (legacyMode === 'subordinate' && plan.borderMode !== 'full' && new SeededRandom(deriveSeed(plan.seed, 'subordinate-border')).bool(0.35))) drawBorder(grid, plan);
   }
   const procedural = renderComposition({ grid, composition: input.composition, semantic: input.semantic, artDirection: input.artDirection, seed: input.seed, depth: input.depth, nodeBudget: input.nodeBudget, nestedFactory: input.nestedFactory });
   nestedQuilts.push(...procedural.nestedQuilts);
@@ -141,11 +142,13 @@ export function compileTextQuilt(input: TextCompilationInput): TextQuiltDocument
   const proceduralRelationships: TextRelationship[] = input.composition.relationships.map((relationship) => {
     const from = input.composition.nodes.find((node) => node.id === relationship.fromId);
     const to = input.composition.nodes.find((node) => node.id === relationship.toId);
-    return { id: `procedural-${relationship.id}`, fromId: relationship.fromId, toId: relationship.toId, relation: relationship.relation, glyph: relationship.glyph, cell: from && to ? { x: Math.max(0, Math.min(width - 1, Math.floor((from.bounds.x + from.bounds.width / 2 + to.bounds.x + to.bounds.width / 2) / 2))), y: Math.max(0, Math.min(height - 1, Math.floor((from.bounds.y + from.bounds.height / 2 + to.bounds.y + to.bounds.height / 2) / 2))) } : undefined };
+    const start = from?.anchors[relationship.relation === 'support' ? 'bottom' : relationship.relation === 'root' ? 'base' : 'right'];
+    const end = to?.anchors[relationship.relation === 'support' ? 'top' : relationship.relation === 'root' ? 'base' : 'left'];
+    return { id: `procedural-${relationship.id}`, fromId: relationship.fromId, toId: relationship.toId, relation: relationship.relation, glyph: relationship.glyph, cell: from && to ? { x: Math.max(0, Math.min(width - 1, Math.floor(((start?.x ?? from.bounds.x) + (end?.x ?? to.bounds.x)) / 2))), y: Math.max(0, Math.min(height - 1, Math.floor(((start?.y ?? from.bounds.y) + (end?.y ?? to.bounds.y)) / 2))) } : undefined };
   });
-  const visibleRelationships = input.topology.relationships.filter((_, index) => new SeededRandom(deriveSeed(input.seed, `relationship-visibility:${index}`)).bool(input.controls.connectorFrequency));
+  const visibleRelationships = legacyMode === 'structural' || legacyMode === 'exposed' ? input.topology.relationships.filter((_, index) => new SeededRandom(deriveSeed(input.seed, `relationship-visibility:${index}`)).bool(input.controls.connectorFrequency)) : [];
   placeRelationships(grid, input.topology, visibleRelationships);
-  if (!input.controls.wordlessMode) {
+  if (!input.controls.wordlessMode && (legacyMode === 'structural' || legacyMode === 'exposed')) {
     const patchnote = `#${word(input.metadata.title)}: ${word(input.metadata.patchnote)}`;
     grid.alignedText({ x: 0, y: height - 2, width, height: 1 }, patchnote, 'left', input.controls.emojiMode);
     grid.alignedText({ x: 0, y: height - 1, width, height: 1 }, `${input.artDirection.symbient.kaomoji}  ${input.artDirection.readingPath}  ·  ${input.seed}`, 'right', input.controls.emojiMode);

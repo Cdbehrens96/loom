@@ -5,6 +5,7 @@ import { sanitizeGlyph } from '../../domain/glyphWidth';
 import { deriveSeed, SeededRandom, stableId } from '../../utils/seededRandom';
 import { generateQuilt } from '../generate';
 import { evaluateQuality } from '../../quality/critic';
+import { buildPresentationPalette } from '../../rendering/palette';
 
 export type MutationRequest = { operation: MutationOperation; seed: string; selectedNodeId?: string; otherDocument?: QuiltDocument };
 const TOPOLOGIES = ['classic-grid', 'mosaic', 'dominant-field', 'nested', 'broken-grid', 'columnar', 'horizontal-score', 'atlas', 'palimpsest'] as const;
@@ -79,6 +80,7 @@ function appendMutation(document: QuiltDocument, request: MutationRequest): Quil
   document.text.generationHistory = [...document.text.generationHistory, record];
   document.metadata = { ...document.metadata, createdBy: 'mutation' };
   document.quality = evaluateQuality(document);
+  if (document.generationManifest) document.generationManifest = { ...document.generationManifest, provenance: 'mutation', quality: document.quality, structuralSignature: document.proceduralComposition?.signature };
   return document;
 }
 
@@ -111,7 +113,7 @@ export function applyMutation(source: QuiltDocument, request: MutationRequest): 
   }
   const next = mutateText(source, request);
   if (request.operation === 'change-dialect') next.text.glyphDialect = `${next.text.glyphDialect} / altered echo`;
-  if (request.operation === 'mutate-palette' || request.operation === 'crossbreed') { const random = new SeededRandom(deriveSeed(request.seed, 'palette')); next.palette = { ...next.palette, colors: random.shuffle(next.palette.colors) }; }
+  if (request.operation === 'mutate-palette' || request.operation === 'crossbreed') { if (next.proceduralComposition) next.palette = buildPresentationPalette(deriveSeed(request.seed, 'palette'), next.palette, next.proceduralComposition.dna.genome); }
   return appendMutation(next, request);
 }
 

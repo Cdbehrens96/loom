@@ -68,3 +68,19 @@ Version 1 documents described graphical normalized-bounds scenes and are not sil
 ## Optional language model
 
 The local `interpretSubject` stage is the adapter seam for a future optional language model. Any adapter must return a `SemanticField`; it cannot emit renderer instructions or bypass the text compiler.
+
+## Program space (Loom 3)
+
+Coherence should constrain possibility, not replace possibility. The generator should choose a program, not a template. `CompositionDNA.genome` therefore resolves mostly orthogonal laws: silhouette, spatial growth, subdivision, attachment, connection, rhythm, symmetry, void grammar, scale distribution, material system, local dialect inheritance, recursion relationship, history operators, exception events, and a bounded surprise budget.
+
+Silhouette candidates are generated deterministically from derived domain seeds and selected only at the macro stage. Growth and subdivision then construct integer-cell masses from reusable primitives. Voids can be generated first, carved later, or compete with matter. Relationships use support, root, threshold, path, signal, and tension routes rather than a mandatory center-to-center line. Local districts inherit the global dialect and mutate only a bounded subset of glyphs.
+
+Rules create expectation. Exceptions create surprise. An exception is recorded in the genome and rendered as a meaningful event such as an aperture, missing floor, damaged symmetry, detached satellite, or deep recursive host. The critic keeps technical validity, aesthetic quality, and novelty as separate dimensions; structural fingerprints compare coarse occupancy, profiles, masses, centroids, motifs, recursion, and program choice for gallery diagnostics without making local generation depend on mutable gallery history.
+
+`legacyPanelExpression` is resolved per generation. Legacy panel textures can be structural, subordinate, deliberately exposed, or disabled. This preserves useful borders and macro stencils while allowing freeform-growth and void-first compositions to hide the old rectangle lattice.
+
+Presentation is downstream of the canonical rows. A palette is monochrome or an ordered 2–8 color density palette, selected from a procedural HSL-like model. `glyphDensity()` is a curated text metric; it never rasterizes a font and never changes a cell. Text runs and SVG text elements are only color/presentation wrappers around exact row content.
+
+`generationManifest` stores the resolved controls, genome, signature, quality dimensions, seed, ID, and provenance. `documentToTextArtifact()` puts the human-readable JSON manifest below four blank rows; `document.text.lines` remains the artwork. JSON remains the full-fidelity artifact.
+
+The optional refinement seam is server-only by design. `src/refinement/plan.ts` defines a bounded operation vocabulary and validates cell bounds. `src/server/refinementEndpoint.ts` accepts an injected model caller; no browser module reads or transports `OPENAI_SECRET_KEY`. A future Node adapter may read `OPENAI_MODEL` and credentials server-side and return a validated plan. Local generation remains independent and canonical.

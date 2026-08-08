@@ -1,6 +1,7 @@
 import type { QuiltDocument } from '../domain/types';
 import { countSceneNodes } from '../domain/scene';
 import { validateSafeText } from '../domain/glyphWidth';
+import { fingerprintDistance, structuralFingerprint } from './fingerprint';
 
 function score(value: number): number { return Math.round(Math.max(0, Math.min(100, value))); }
 const BORDER_GLYPHS = new Set('─│┌┐└┘├┤┬┴┼╭╮╰╯═║╬·');
@@ -70,6 +71,12 @@ export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltD
   const materials = new Set(proceduralNodes.map((node) => node.material));
   const materialCoherence = composition ? score(62 + Math.min(24, materials.size * 5) - Math.max(0, materials.size - 5) * 6) : 50;
   const novelty = composition ? score(42 + Math.min(34, new Set(proceduralNodes.map((node) => `${node.kind}:${node.bounds.width}x${node.bounds.height}`)).size * 1.6) + Math.min(20, motifFamilies.size * 4)) : score(45 + new Set(text.lines).size * 2);
+  const currentFingerprint = structuralFingerprint(document);
+  const nearestRecent = recentDocuments.filter((recent) => recent.id !== document.id).map((recent) => fingerprintDistance(currentFingerprint, structuralFingerprint(recent))).sort((a, b) => a - b)[0];
+  const noveltyFromGallery = nearestRecent === undefined ? novelty : score(Math.min(100, nearestRecent * 132));
+  const rectangularity = composition ? composition.nodes.filter((node) => (node.kind === 'mass' || node.kind === 'structure') && (node.bounds.width <= 4 || node.bounds.height <= 3)).length / Math.max(1, structures.length) : 0;
+  if (rectangularity > 0.72 && structures.length > 4) warnings.push({ code: 'over-rectangularity', severity: 'info', message: 'Many structural decisions resolve to small repeated rectangles.', advice: 'Prefer a growth, cavity, or void-first program for the next candidate.' });
+  if (composition && composition.dna.genome.exceptionalEvents.length === 0) warnings.push({ code: 'no-exception-event', severity: 'info', message: 'This program has no deliberate rule-breaking event.', advice: 'Reserve a bounded surprise budget for one meaningful violation.' });
   if (composition && silhouette < 55) warnings.push({ code: 'weak-silhouette', severity: 'warning', message: 'The outer contour is not establishing a strong world-scale reading.', advice: 'Emphasize one dominant mass and preserve a deliberate exterior void.' });
   if (composition && occupiedScaleBands < 3) warnings.push({ code: 'same-scale-everywhere', severity: 'warning', message: 'The procedural graph is concentrating too much activity in one scale band.', advice: 'Reserve room for meso structures, attached motifs, and sparse micro-events.' });
   if (composition && motifNodes.length > Math.max(18, structures.length * 7)) warnings.push({ code: 'motif-spam', severity: 'warning', message: 'Surface ecology is beginning to overwhelm the structural substrate.', advice: 'Thin repeated motifs and keep the most meaningful attachments.' });
@@ -93,8 +100,10 @@ export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltD
     recursiveDiscoverability,
     inhabitance,
     materialCoherence,
-    novelty,
+    novelty: noveltyFromGallery,
   };
   const overall = score(Object.values(scores).reduce((sum, value) => sum + value, 0) / Object.keys(scores).length - warnings.filter((warning) => warning.severity === 'critical').length * 20 - Math.max(0, words - 10) * 0.5);
-  return { overall, scores, warnings, evaluatedNodeCount: nodeCount };
+  const technical = score(100 - warnings.filter((warning) => warning.severity === 'critical').length * 45 - warnings.filter((warning) => warning.code.includes('alignment') || warning.code.includes('unsafe')).length * 18);
+  const aesthetic = score((overall * 0.42) + (scores.hierarchy * 0.12) + (scores.silhouette * 0.12) + (scores.scaleContrast * 0.1) + (scores.rhythm * 0.08) + (scores.negativeSpace * 0.08) + (scores.detailDistribution * 0.08));
+  return { overall, scores, warnings, evaluatedNodeCount: nodeCount, dimensions: { technical, aesthetic, novelty: noveltyFromGallery } };
 }
