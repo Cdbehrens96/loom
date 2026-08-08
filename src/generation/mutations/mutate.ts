@@ -8,6 +8,7 @@ import { evaluateQuality } from '../../quality/critic';
 
 export type MutationRequest = { operation: MutationOperation; seed: string; selectedNodeId?: string; otherDocument?: QuiltDocument };
 const TOPOLOGIES = ['classic-grid', 'mosaic', 'dominant-field', 'nested', 'broken-grid', 'columnar', 'horizontal-score', 'atlas', 'palimpsest'] as const;
+const COMPOSITION_MUTATIONS = new Set<MutationOperation>(['reroll-composition-dna', 'reroll-silhouette', 'change-primary-grammar', 'mutate-major-structure', 'mutate-motif-family', 'intensify-habitation', 'age-structure', 'restore-structure', 'add-recursive-subscene', 'remove-recursive-subscene', 'increase-surface-ecology', 'decrease-surface-ecology', 'carve-void', 'reconnect-structures', 'intensify-atmosphere', 'reduce-atmosphere', 'shift-symmetry', 'shift-scale-contrast']);
 
 function regionFor(document: QuiltDocument, id: string | undefined): TextRegionMetadata | undefined { return id ? document.text.regionMetadata.find((region) => region.id === id) : undefined; }
 function targets(document: QuiltDocument, selectedId?: string): TextRegionMetadata[] { return selectedId ? document.text.regionMetadata.filter((region) => region.id === selectedId) : document.text.regionMetadata; }
@@ -91,6 +92,22 @@ export function applyMutation(source: QuiltDocument, request: MutationRequest): 
   if (request.operation === 'deepen-recursion' || request.operation === 'flatten-recursion') {
     const depth = request.operation === 'deepen-recursion' ? Math.min(6, source.artDirection.controls.recursionDepth + 1) : 0;
     return appendMutation(generateQuilt({ subject: source.metadata.subject, seed: request.seed, presetId: source.generation.presetId, topologyFamily: source.topology.family, controls: { ...source.artDirection.controls, recursionDepth: depth }, depth, nodeBudget: source.artDirection.controls.maxNodeCount, createdBy: 'mutation' }), request);
+  }
+  if (COMPOSITION_MUTATIONS.has(request.operation)) {
+    const current = source.artDirection.controls;
+    const controls = {
+      ...current,
+      density: request.operation === 'intensify-habitation' || request.operation === 'increase-surface-ecology' ? Math.min(1, current.density + 0.12) : request.operation === 'decrease-surface-ecology' ? Math.max(0.08, current.density - 0.12) : current.density,
+      motifRepetition: request.operation === 'mutate-motif-family' || request.operation === 'increase-surface-ecology' ? Math.min(1, current.motifRepetition + 0.16) : request.operation === 'decrease-surface-ecology' ? Math.max(0.05, current.motifRepetition - 0.16) : current.motifRepetition,
+      recursionDepth: request.operation === 'add-recursive-subscene' ? Math.min(6, current.recursionDepth + 1) : request.operation === 'remove-recursive-subscene' ? 0 : current.recursionDepth,
+      negativeSpaceRatio: request.operation === 'carve-void' || request.operation === 'intensify-atmosphere' ? Math.min(0.7, current.negativeSpaceRatio + 0.12) : request.operation === 'reduce-atmosphere' ? Math.max(0.05, current.negativeSpaceRatio - 0.12) : current.negativeSpaceRatio,
+      connectorFrequency: request.operation === 'reconnect-structures' ? 1 : current.connectorFrequency,
+      asymmetry: request.operation === 'shift-symmetry' ? (current.asymmetry > 0.55 ? 0.2 : 0.86) : current.asymmetry,
+      scaleContrast: request.operation === 'shift-scale-contrast' ? (current.scaleContrast > 0.65 ? 0.3 : 0.96) : current.scaleContrast,
+    };
+    const currentTopologyIndex = TOPOLOGIES.indexOf(source.topology.family);
+    const topologyFamily = request.operation === 'reroll-silhouette' ? TOPOLOGIES[(currentTopologyIndex + 2) % TOPOLOGIES.length] : source.topology.family;
+    return appendMutation(generateQuilt({ subject: source.metadata.subject, seed: request.seed, presetId: source.generation.presetId, topologyFamily, controls, depth: controls.recursionDepth, nodeBudget: controls.maxNodeCount, mutationHint: request.operation, createdBy: 'mutation' }), request);
   }
   const next = mutateText(source, request);
   if (request.operation === 'change-dialect') next.text.glyphDialect = `${next.text.glyphDialect} / altered echo`;

@@ -36,6 +36,96 @@ export type TopologyFamily =
 export type Bounds = { x: number; y: number; width: number; height: number };
 export type TextCellBounds = { x: number; y: number; width: number; height: number };
 
+export type CompositionGrammar =
+  | 'architectural'
+  | 'organic'
+  | 'geological'
+  | 'botanical'
+  | 'computational'
+  | 'ritual'
+  | 'cartographic'
+  | 'signal'
+  | 'ruin';
+
+export type CompositionScale = 'macro' | 'meso' | 'motif' | 'micro' | 'residue';
+export type CompositionMaterial = 'stone' | 'wood' | 'bone' | 'root' | 'metal' | 'sediment' | 'signal' | 'void' | 'paper' | 'water';
+export type SymmetryMode = 'bilateral' | 'near-symmetry' | 'stepped' | 'radial-suggestion' | 'broken' | 'asymmetrical';
+export type OccupationMode = 'quiet' | 'pilgrimage' | 'settled' | 'working' | 'swarm' | 'signal-traffic' | 'overgrown';
+export type HistoryProfile = 'preserved' | 'young' | 'weathered' | 'ruined' | 'buried' | 'repaired' | 'corrupted';
+export type AtmosphereProfile = 'clear' | 'dust' | 'rain' | 'spores' | 'sparks' | 'static' | 'stars' | 'sediment';
+export type AttachmentAnchor = 'top' | 'bottom' | 'left' | 'right' | 'interior' | 'exterior' | 'corner' | 'ledge' | 'cavity' | 'platform' | 'peak' | 'base' | 'path' | 'opening';
+export type ProceduralNodeKind = 'composition' | 'mass' | 'structure' | 'segment' | 'motif' | 'habitat' | 'connector' | 'void' | 'subscene' | 'surface' | 'atmosphere';
+
+export type CompositionDNA = {
+  worldArchetype: string;
+  primaryGrammar: CompositionGrammar;
+  secondaryGrammars: CompositionGrammar[];
+  dominantOrientation: 'vertical' | 'horizontal' | 'clustered' | 'branching' | 'radial';
+  symmetryMode: SymmetryMode;
+  hierarchyProfile: { macroCount: number; mesoCount: number; motifCount: number; microCount: number; residue: number };
+  densityProfile: { structure: number; motif: number; atmosphere: number; void: number };
+  scaleProfile: { macro: number; meso: number; motif: number; micro: number; residue: number };
+  materialProfile: CompositionMaterial[];
+  motifFamilies: string[];
+  occupationMode: OccupationMode;
+  historyProfile: HistoryProfile;
+  atmosphericProfile: AtmosphereProfile;
+  recursiveProfile: { eligible: boolean; depth: number; chance: number };
+  dialect: { structural: string[]; density: string[]; ornament: string[]; atmosphere: string[]; inhabitant: string[] };
+};
+
+export type ProceduralNode = {
+  id: string;
+  seed: Seed;
+  kind: ProceduralNodeKind;
+  role: string;
+  depth: number;
+  scale: CompositionScale;
+  bounds: TextCellBounds;
+  minimum: { width: number; height: number };
+  parentId?: string;
+  material: CompositionMaterial;
+  motifFamily?: string;
+  motifVariant?: 'micro' | 'small' | 'medium';
+  attachment?: AttachmentAnchor;
+  anchors: Partial<Record<AttachmentAnchor, { x: number; y: number }>>;
+  visualWeight: number;
+  density: number;
+  repetition: { count: number; interval: number; interruption: number; phase: number };
+  tags: string[];
+  recursiveEligible?: boolean;
+  locked?: boolean;
+};
+
+export type ProceduralRelationship = {
+  id: string;
+  fromId: string;
+  toId: string;
+  relation: 'flow' | 'tension' | 'echo' | 'threshold' | 'root' | 'support' | 'signal' | 'path';
+  glyph: string;
+  strength: number;
+};
+
+export type CompositionHistoryEvent = {
+  id: string;
+  nodeId: string;
+  event: 'erosion' | 'collapse' | 'overgrowth' | 'repair' | 'abandonment' | 'flooding' | 'burn' | 'accretion' | 'infestation' | 'burial' | 'excavation' | 'signal-corruption';
+  severity: number;
+  seed: Seed;
+};
+
+export type ProceduralComposition = {
+  version: '1.0';
+  dna: CompositionDNA;
+  rootId: string;
+  nodes: ProceduralNode[];
+  relationships: ProceduralRelationship[];
+  history: CompositionHistoryEvent[];
+  budgets: { nodes: number; grammarExpansions: number; motifs: number; decorators: number; subscenes: number };
+  passes: string[];
+  signature: string;
+};
+
 export type NodeStyle = {
   fill?: string;
   stroke?: string;
@@ -350,7 +440,25 @@ export type MutationOperation =
   | 'increase-density'
   | 'invert-density'
   | 'convert-to-macro-glyph'
-  | 'mutate-patchnote';
+  | 'mutate-patchnote'
+  | 'reroll-composition-dna'
+  | 'reroll-silhouette'
+  | 'change-primary-grammar'
+  | 'mutate-major-structure'
+  | 'mutate-motif-family'
+  | 'intensify-habitation'
+  | 'age-structure'
+  | 'restore-structure'
+  | 'add-recursive-subscene'
+  | 'remove-recursive-subscene'
+  | 'increase-surface-ecology'
+  | 'decrease-surface-ecology'
+  | 'carve-void'
+  | 'reconnect-structures'
+  | 'intensify-atmosphere'
+  | 'reduce-atmosphere'
+  | 'shift-symmetry'
+  | 'shift-scale-contrast';
 
 export type QualityWarning = {
   code: string;
@@ -368,6 +476,16 @@ export type QualityReport = {
     variety: number;
     recursion: number;
     connectivity: number;
+    silhouette: number;
+    scaleContrast: number;
+    rhythm: number;
+    motifCoherence: number;
+    structuralIntegrity: number;
+    detailDistribution: number;
+    recursiveDiscoverability: number;
+    inhabitance: number;
+    materialCoherence: number;
+    novelty: number;
   };
   warnings: QualityWarning[];
   evaluatedNodeCount: number;
@@ -386,6 +504,7 @@ export type QuiltDocument = {
   topology: TopologyDefinition;
   compositionPlan: CompositionPlan;
   root: QuiltNode;
+  proceduralComposition?: ProceduralComposition;
   text: TextQuiltDocument;
   generation: GenerationRecord;
   quality: QualityReport;
@@ -401,6 +520,7 @@ export type GenerateInput = {
   depth?: number;
   nodeBudget?: number;
   createdBy?: QuiltMetadata['createdBy'];
+  mutationHint?: MutationOperation;
 };
 
 export type Stage<TInput, TOutput> = (input: TInput) => TOutput;

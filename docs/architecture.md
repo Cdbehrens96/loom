@@ -1,4 +1,4 @@
-# Quilt Studio text-native architecture
+# Loom text-native architecture
 
 ## Governing principle
 
@@ -13,6 +13,9 @@ semantic field + dialect + relationships
           |
 integer-cell topology plan
           |
+composition DNA + hierarchical procedural graph
+  grammars / structures / connections / motifs / ecology
+          |
 TextGrid compiler
           |
 TextQuiltDocument { width, height, lines[] }
@@ -23,15 +26,24 @@ TextQuiltDocument { width, height, lines[] }
 ## Boundaries
 
 - `src/domain` owns `TextGrid`, width safety, serializable document types, and validation.
-- `src/generation` interprets meaning, chooses schools/dialects, assigns glyph species, and chooses a text-safe topology.
+- `src/generation` interprets meaning, chooses schools/dialects, assigns glyph species, chooses a text-safe topology, and builds the procedural composition.
+- `src/generation/composition/dna.ts` creates one seeded composition genome: world archetype, grammar blend, orientation, symmetry, material laws, motif vocabulary, occupation, history, atmosphere, recursion, and safe dialect subsets.
+- `src/generation/grammar/expand.ts` expands topology regions into bounded macro masses, meso structures, segments, voids, relationships, and recursive hosts. Every expansion is integer-cell aware and budgeted.
+- `src/generation/motifs/library.ts` contains procedural, scale-aware motif primitives. Motifs carry preferred anchors and render only through safe one-cell stamps.
+- `src/generation/ecology/surface.ts` populates existing structures with attached motifs, supported inhabitants, history scars, and subordinate atmospheric fields.
+- `src/generation/passes/renderComposition.ts` resolves structural, connector, motif, habitat, surface, atmosphere, and recursive layers with explicit occupancy priorities before the final rows are emitted.
 - `src/compilation/textQuilt.ts` is the layout compiler. It allocates integer character-cell regions, draws borders and patterns, blits nested matrices, and records region metadata.
 - `src/rendering/text` presents the canonical rows in a monospaced `<pre>`. Selection and semantic zoom are derived from character-cell coordinates.
 - `src/rendering/svg/exportSvg.tsx` emits one SVG text row per canonical line. It is an export/presentation layer, never a source of geometry.
 - `src/generation/mutations` mutates text regions, borders, bridges, dialects, macros, and recursion deterministically.
-- `src/quality` evaluates row widths, safe glyphs, panel variance, textual void, border pressure, relationships, and nested legibility.
+- `src/quality` evaluates row widths, safe glyphs, panel variance, textual void, border pressure, relationships, nested legibility, silhouette, hierarchy, scale contrast, rhythm, motif coherence, structural integrity, detail distribution, inhabitance, material coherence, and novelty.
 - `src/state` keeps parent/child document navigation, persistence, favorites, variants, locks, and history.
 
 The older semantic `root` scene graph is retained as upstream inspectable provenance for v2 compatibility and history. It is not a visual source of truth and is never passed to the renderer. All visible work comes from `document.text.lines`.
+
+`document.proceduralComposition` is the new generation-intent graph between semantic interpretation and text compilation. It is a flat, serializable graph with parent IDs and depth rather than a renderer scene graph: nodes describe masses, structures, segments, motifs, habitats, connectors, voids, subscenes, surfaces, and atmosphere. `CompositionDNA` keeps those local decisions coherent. The graph is advisory generation provenance; the canonical artifact remains `TextQuiltDocument`.
+
+Complexity should emerge from composition, not from arbitrary glyph noise. Coherence across scales is more important than density at any one scale. A structure must exist before its surface ecology can inhabit it, and a motif must have an attachment anchor before it can become visible.
 
 `GenerationControls.wordlessMode` is a canonical composition choice, not a display filter. It suppresses generated English fragments and metadata rows before compilation, so the `<pre>` surface, copy action, plain-text export, JSON, and faithful SVG all agree.
 

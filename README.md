@@ -1,6 +1,6 @@
-# Quilt Studio
+# Loom
 
-Quilt Studio is a deterministic, text-native generative art workspace. It turns a subject and seed into a structured recursive Quilt document, compiles that document into an integer character matrix, and keeps generation, mutation, inspection, plain-text export, and serialization local to the browser.
+Loom is a deterministic, text-native generative art workspace for the Quilt Protocol. It turns a subject and seed into a hierarchical recursive Quilt document, compiles that document into an integer character matrix, and keeps generation, mutation, inspection, plain-text export, and serialization local to the browser.
 
 The character matrix is canonical: Quilt may break the grid, but it may never break text. The primary renderer is a faithful monospaced text surface; SVG export reproduces complete rows rather than positioning glyphs independently.
 

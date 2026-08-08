@@ -1,8 +1,9 @@
-import type { ArtDirection, GlyphMaterial, GlyphSpecies, GenerationControls, QuiltDocument, SemanticField, TextCellBounds, TextMacroGlyph, TextNestedQuilt, TextQuiltDocument, TextRegionMetadata, TextRelationship, Seed } from '../domain/types';
+import type { ArtDirection, GlyphMaterial, GlyphSpecies, GenerationControls, ProceduralComposition, QuiltDocument, SemanticField, TextCellBounds, TextMacroGlyph, TextNestedQuilt, TextQuiltDocument, TextRegionMetadata, TextRelationship, Seed } from '../domain/types';
 import { TextGrid } from '../domain/textGrid';
 import { isSafeGlyph } from '../domain/glyphWidth';
 import type { TextRegionPlan, TextTopologyDefinition } from '../generation/topologies/text';
 import { clamp, deriveSeed, SeededRandom, stableId } from '../utils/seededRandom';
+import { renderComposition } from '../generation/passes/renderComposition';
 
 export type TextCompilationInput = {
   seed: Seed;
@@ -14,6 +15,7 @@ export type TextCompilationInput = {
   controls: GenerationControls;
   depth: number;
   nodeBudget: number;
+  composition: ProceduralComposition;
   metadata: { title: string; patchnote: string; subject: string };
   nestedFactory: (input: { subject: string; seed: Seed; presetId: string; controls: Partial<GenerationControls>; depth: number; nodeBudget: number; createdBy: 'mutation' | 'local-generator' }) => QuiltDocument;
 };
@@ -73,7 +75,7 @@ function drawPanelContents(input: TextCompilationInput, grid: TextGrid, plan: Te
       const x = area.x + Math.floor(area.width * (0.2 + ((row * 17 + index * 11) % 60) / 100));
       if (x < area.x + area.width) grid.writeCell(x, y, row % 3 === 0 ? '✦' : accentGlyph);
     } else if (material?.family === 'organic') {
-      for (let x = area.x; x < area.x + area.width; x += 4) if (random.bool(density)) grid.writeCell(x, y, row % 2 ? '╱' : '⌒');
+      for (let x = area.x; x < area.x + area.width; x += 4) if (random.bool(density)) grid.writeCell(x, y, row % 2 ? '╱' : '~');
     } else {
       for (let x = area.x; x < area.x + area.width; x += 2) if (random.bool(density * 0.75)) grid.writeCell(x, y, (x + row) % 3 === 0 ? accentGlyph : baseGlyph);
     }
@@ -131,9 +133,16 @@ export function compileTextQuilt(input: TextCompilationInput): TextQuiltDocument
       grid.transparentSpaceBlit(drawMacroGlyph(kind, macroBounds.width, macroBounds.height, fillGlyph, input.controls.emojiMode), macroBounds.x, macroBounds.y, input.controls.emojiMode);
       macroGlyphs.push({ id: stableId(plan.seed, 'macro', index), kind, bounds: macroBounds, fillGlyph, center: { x: macroBounds.x + Math.floor(macroBounds.width / 2), y: macroBounds.y + Math.floor(macroBounds.height / 2) } });
     }
-    if (plan.role === 'dominant' || plan.role === 'monument') compileNested(input, grid, plan, index, nestedQuilts);
     drawBorder(grid, plan);
   }
+  const procedural = renderComposition({ grid, composition: input.composition, semantic: input.semantic, artDirection: input.artDirection, seed: input.seed, depth: input.depth, nodeBudget: input.nodeBudget, nestedFactory: input.nestedFactory });
+  nestedQuilts.push(...procedural.nestedQuilts);
+  macroGlyphs.push(...procedural.macroGlyphs);
+  const proceduralRelationships: TextRelationship[] = input.composition.relationships.map((relationship) => {
+    const from = input.composition.nodes.find((node) => node.id === relationship.fromId);
+    const to = input.composition.nodes.find((node) => node.id === relationship.toId);
+    return { id: `procedural-${relationship.id}`, fromId: relationship.fromId, toId: relationship.toId, relation: relationship.relation, glyph: relationship.glyph, cell: from && to ? { x: Math.max(0, Math.min(width - 1, Math.floor((from.bounds.x + from.bounds.width / 2 + to.bounds.x + to.bounds.width / 2) / 2))), y: Math.max(0, Math.min(height - 1, Math.floor((from.bounds.y + from.bounds.height / 2 + to.bounds.y + to.bounds.height / 2) / 2))) } : undefined };
+  });
   const visibleRelationships = input.topology.relationships.filter((_, index) => new SeededRandom(deriveSeed(input.seed, `relationship-visibility:${index}`)).bool(input.controls.connectorFrequency));
   placeRelationships(grid, input.topology, visibleRelationships);
   if (!input.controls.wordlessMode) {
@@ -141,7 +150,7 @@ export function compileTextQuilt(input: TextCompilationInput): TextQuiltDocument
     grid.alignedText({ x: 0, y: height - 2, width, height: 1 }, patchnote, 'left', input.controls.emojiMode);
     grid.alignedText({ x: 0, y: height - 1, width, height: 1 }, `${input.artDirection.symbient.kaomoji}  ${input.artDirection.readingPath}  ·  ${input.seed}`, 'right', input.controls.emojiMode);
   }
-  return { schemaVersion: '2.0', id: stableId(input.seed, 'text-document', 0), generationSeed: input.seed, width, height, lines: grid.toLines(), semanticField: input.semantic, regionMetadata: input.topology.regions.map((plan) => regionMetadata(grid, plan)), relationships: input.topology.relationships, glyphDialect: input.artDirection.dialect, nestedQuilts, macroGlyphs, generationHistory: [] };
+  return { schemaVersion: '2.0', id: stableId(input.seed, 'text-document', 0), generationSeed: input.seed, width, height, lines: grid.toLines(), semanticField: input.semantic, regionMetadata: input.topology.regions.map((plan) => regionMetadata(grid, plan)), relationships: [...input.topology.relationships, ...proceduralRelationships], glyphDialect: input.artDirection.dialect, nestedQuilts, macroGlyphs, generationHistory: [] };
 }
 
 export function textDocumentToPlainText(document: TextQuiltDocument): string { return document.lines.join('\n'); }

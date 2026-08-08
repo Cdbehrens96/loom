@@ -1,7 +1,8 @@
 import type { GenerationRecord, QuiltDocument } from '../domain/types';
 import { deserializeDocument, serializeDocument } from '../domain/serialization';
 
-const STORAGE_KEY = 'quilt-studio:workspace:v2';
+const STORAGE_KEY = 'loom:workspace:v2';
+const LEGACY_STORAGE_KEY = 'quilt-studio:workspace:v2';
 
 export type PersistedWorkspace = {
   activeDocument: string;
@@ -14,7 +15,7 @@ export type PersistedWorkspace = {
 
 export function loadWorkspace(): PersistedWorkspace | undefined {
   if (typeof window === 'undefined') return undefined;
-  const serialized = window.localStorage.getItem(STORAGE_KEY);
+  const serialized = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
   if (!serialized) return undefined;
   try {
     const parsed = JSON.parse(serialized) as PersistedWorkspace;

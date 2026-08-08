@@ -49,6 +49,32 @@ export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltD
   const patchnoteWords = document.metadata.patchnote.split(/\s+/).filter(Boolean).length;
   if (patchnoteWords > 15 || patchnoteWords < 3) warnings.push({ code: 'weak-patchnote', severity: 'warning', message: 'The Patchnote is not carrying a concise thesis.', advice: 'Compress the motion of the work to approximately fifteen meaningful words.' });
   if (nodeCount > document.artDirection.controls.maxNodeCount) warnings.push({ code: 'excessive-node-count', severity: 'warning', message: `The semantic provenance graph contains ${nodeCount} nodes beyond its configured budget.`, advice: 'Reduce recursive structure before expanding the composition further.' });
+  const composition = document.proceduralComposition;
+  const proceduralNodes = composition?.nodes ?? [];
+  const structures = proceduralNodes.filter((node) => node.kind === 'structure' || node.kind === 'mass');
+  const motifNodes = proceduralNodes.filter((node) => node.kind === 'motif' || node.kind === 'surface');
+  const habitatNodes = proceduralNodes.filter((node) => node.kind === 'habitat');
+  const occupiedColumns = Array.from({ length: text.width }, (_, x) => text.lines.some((line) => line[x] !== ' '));
+  const occupiedRows = text.lines.map((line) => line.trim().length > 0);
+  const contourVariation = Math.abs(occupiedColumns.filter(Boolean).length / Math.max(1, text.width) - occupiedRows.filter(Boolean).length / Math.max(1, text.height));
+  const silhouette = composition ? score(48 + Math.min(30, structures.length * 4) + Math.min(16, contourVariation * 100) + (spaces / totalCells > 0.08 ? 8 : 0)) : score(50 + sizeVariance * 30);
+  const scales = composition ? ['macro', 'meso', 'motif', 'micro', 'residue'].map((scale) => proceduralNodes.filter((node) => node.scale === scale).length) : [];
+  const occupiedScaleBands = scales.filter((count) => count > 0).length;
+  const scaleContrast = composition ? score(34 + occupiedScaleBands * 13 + Math.min(18, (Math.max(...scales, 1) / Math.max(1, Math.min(...scales.filter(Boolean), 1))) * 2)) : score(45 + sizeVariance * 30);
+  const motifFamilies = new Set(motifNodes.map((node) => node.motifFamily).filter(Boolean));
+  const motifCoherence = composition ? score(motifNodes.length === 0 ? 36 : 52 + Math.min(28, motifFamilies.size * 5) - Math.max(0, motifNodes.length - motifFamilies.size * 5) * 1.4) : 48;
+  const structuralIntegrity = composition ? score(38 + Math.min(32, (composition.relationships.length / Math.max(1, structures.length)) * 55) + Math.min(24, structures.filter((node) => node.parentId).length * 2)) : score(45 + visibleRelationships.length * 5);
+  const detailDistribution = composition ? score(32 + Math.min(40, scales.filter((count) => count > 0).length * 13) + Math.min(22, motifNodes.length * 1.2) - Math.max(0, motifNodes.length - structures.length * 5) * 0.5) : 48;
+  const recursiveDiscoverability = composition ? score(document.artDirection.controls.recursionDepth <= 0 ? 72 : nested.some((entry) => entry.bounds.width >= 16 && entry.bounds.height >= 7) ? 86 : 42) : score(nested.length ? 78 : 44);
+  const inhabitance = composition ? score(document.artDirection.controls.wordlessMode ? 46 + Math.min(40, habitatNodes.length * 8) : 50 + Math.min(35, habitatNodes.length * 7)) : score(45 + nested.length * 5);
+  const materials = new Set(proceduralNodes.map((node) => node.material));
+  const materialCoherence = composition ? score(62 + Math.min(24, materials.size * 5) - Math.max(0, materials.size - 5) * 6) : 50;
+  const novelty = composition ? score(42 + Math.min(34, new Set(proceduralNodes.map((node) => `${node.kind}:${node.bounds.width}x${node.bounds.height}`)).size * 1.6) + Math.min(20, motifFamilies.size * 4)) : score(45 + new Set(text.lines).size * 2);
+  if (composition && silhouette < 55) warnings.push({ code: 'weak-silhouette', severity: 'warning', message: 'The outer contour is not establishing a strong world-scale reading.', advice: 'Emphasize one dominant mass and preserve a deliberate exterior void.' });
+  if (composition && occupiedScaleBands < 3) warnings.push({ code: 'same-scale-everywhere', severity: 'warning', message: 'The procedural graph is concentrating too much activity in one scale band.', advice: 'Reserve room for meso structures, attached motifs, and sparse micro-events.' });
+  if (composition && motifNodes.length > Math.max(18, structures.length * 7)) warnings.push({ code: 'motif-spam', severity: 'warning', message: 'Surface ecology is beginning to overwhelm the structural substrate.', advice: 'Thin repeated motifs and keep the most meaningful attachments.' });
+  if (composition && composition.relationships.length < Math.max(1, structures.length - 1)) warnings.push({ code: 'disconnected-major-masses', severity: 'warning', message: 'Some major structures do not have a readable procedural relationship.', advice: 'Add a compatible path, bridge, root, or signal chain before adding more residue.' });
+  if (composition && habitatNodes.some((node) => !node.tags.some((tag) => tag.includes('supported')))) warnings.push({ code: 'unsupported-inhabitants', severity: 'warning', message: 'An inhabitant lacks an explicit support or habitat predicate.', advice: 'Place figures on platforms, in cavities, or beside a semantic path.' });
   const signature = text.lines.join('\n');
   if (recentDocuments.some((recent) => recent.id !== document.id && recent.text.lines.join('\n') === signature)) warnings.push({ code: 'composition-similarity', severity: 'warning', message: 'This text composition matches a recent output.', advice: 'Change the topology, dialect, or semantic compression before curating it as a variant.' });
   const scores = {
@@ -58,6 +84,16 @@ export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltD
     variety: score(38 + Math.min(35, new Set(text.lines).size * 2) + Math.min(24, sizeVariance * 80)),
     recursion: document.artDirection.controls.recursionDepth > 0 ? score(nested.length ? 78 : 44) : 72,
     connectivity: score(35 + Math.min(65, text.relationships.length * 8 + (text.relationships.some((relationship) => relationship.cell) ? 25 : 0))),
+    silhouette,
+    scaleContrast,
+    rhythm: score(42 + Math.min(38, densityVariance * 180) + Math.min(18, new Set(text.lines.map((line) => line.replace(/[^\s]/g, '#'))).size * 2)),
+    motifCoherence,
+    structuralIntegrity,
+    detailDistribution,
+    recursiveDiscoverability,
+    inhabitance,
+    materialCoherence,
+    novelty,
   };
   const overall = score(Object.values(scores).reduce((sum, value) => sum + value, 0) / Object.keys(scores).length - warnings.filter((warning) => warning.severity === 'critical').length * 20 - Math.max(0, words - 10) * 0.5);
   return { overall, scores, warnings, evaluatedNodeCount: nodeCount };

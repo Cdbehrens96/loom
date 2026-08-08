@@ -16,6 +16,7 @@ type QuiltDocument = {
   topology: TopologyDefinition
   compositionPlan: CompositionPlan
   root: QuiltNode                 // semantic provenance; never rendered
+  proceduralComposition?: ProceduralComposition // generation intent graph; never canonical
   text: TextQuiltDocument         // canonical artwork
   generation: GenerationRecord
   quality: QualityReport
@@ -51,6 +52,6 @@ type TextQuiltDocument = {
 
 `serializeDocument` preserves both semantic provenance and canonical text. `documentToText` returns `text.lines.join('\n')`; this is the source-of-truth export users can paste into a terminal, Markdown block, source file, or chat. `documentToSvg` emits complete rows at consistent baselines with `xml:space="preserve"`; it does not emit per-glyph geometry.
 
-The Studio's `.txt` action downloads the canonical artwork and a sibling `${id}.prompt.txt` page. The prompt is generated from the same document and includes the subject, semantic field, topology, controls, region ecology, relationships, nested Quilts, macro-glyphs, quality advice, richness requirements, and canonical source rows so another model can continue the setting without losing Quilt's text-native constraints. It explicitly requires a file-capable LLM to create and attach only a plain `.txt` artifact. Since an external chat surface may still return inline text, the Studio also provides an `LLM → .txt` bridge that strips transport-only Markdown fences and downloads the pasted response while preserving artwork indentation.
+Loom's `.txt` action downloads the canonical artwork and a sibling `${id}.prompt.txt` page. The prompt is generated from the same document and includes the subject, semantic field, topology, controls, region ecology, relationships, nested Quilts, macro-glyphs, quality advice, richness requirements, and canonical source rows so another model can continue the setting without losing Quilt's text-native constraints. It explicitly requires a file-capable LLM to create and attach only a plain `.txt` artifact. Since an external chat surface may still return inline text, Loom also provides an `LLM → .txt` bridge that strips transport-only Markdown fences and downloads the pasted response while preserving artwork indentation.
 
 Imported documents are validated as `unknown`. V1 graphical documents are explicitly rejected as legacy rather than silently reinterpreted. V2 validation checks exact row widths, curated one-cell glyph safety, integer region bounds, recursive nested documents, semantic safety limits, and node budgets.
