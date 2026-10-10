@@ -1,88 +1,135 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
-import type { GenerationControls, MutationOperation, TextRegionMetadata, TopologyFamily } from './domain/types';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { Badge, Button, Dialog, Panel, TextField } from '@sheol/ui';
 import { deserializeDocument, serializeDocument } from './domain/serialization';
-import { PRESETS } from './generation/presets';
-import { randomizeSeed, currentViewDocument, useQuiltStore } from './state/useQuiltStore';
+import { flushWorkspace, useQuiltStore } from './state/useQuiltStore';
+import { GenerationRunner } from './generation/GenerationRunner';
+import { randomRecipe } from './generation/randomRecipe';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
 import { documentToSvg, documentToText } from './rendering/svg/exportSvg';
 import { quiltDocumentToPrompt } from './export/quiltPrompt';
 import { documentToTextArtifact, ensureTextFilename, extractTextArtifact } from './export/textArtifact';
 import './styles.css';
 
-type NumericControl = Exclude<keyof GenerationControls, 'emojiMode' | 'wordlessMode'>;
-const CONTROL_LABELS: Array<[NumericControl, string, number, number, number]> = [
-  ['canvasWidth', 'columns', 36, 120, 1], ['canvasHeight', 'rows', 16, 60, 1], ['regionSizeVariance', 'panel variance', 0, 1, 0.01], ['negativeSpaceRatio', 'negative space', 0, 0.7, 0.01], ['density', 'glyph density', 0.05, 1, 0.01], ['textDensity', 'text density', 0, 1, 0.01], ['textCompression', 'compression', 0, 1, 0.01], ['recursionDepth', 'recursion depth', 0, 3, 1], ['borderFrequency', 'border frequency', 0, 1, 0.01], ['titleFrequency', 'title frequency', 0, 1, 0.01], ['glyphPaletteSize', 'palette size', 4, 18, 1], ['macroGlyphFrequency', 'macro-glyphs', 0, 1, 0.01], ['connectorFrequency', 'semantic bridges', 0, 1, 0.01],
-];
-const TOPOLOGIES: Array<[TopologyFamily, string]> = [['classic-grid', 'Classic Grid'], ['mosaic', 'Mosaic'], ['dominant-field', 'Dominant Field'], ['nested', 'Nested'], ['broken-grid', 'Broken Grid'], ['columnar', 'Columnar'], ['horizontal-score', 'Horizontal Score'], ['atlas', 'Atlas'], ['palimpsest', 'Palimpsest']];
-
-function formatControl(value: number): string { return Number.isInteger(value) ? String(value) : value.toFixed(2); }
-function download(filename: string, content: string, mime: string): void { const url = URL.createObjectURL(new Blob([content], { type: mime })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url); }
-function NodeTypeMark({ type }: { type: 'region' | 'nested' }) { return <span className={`type-mark type-${type}`} aria-hidden="true">{type === 'region' ? '◫' : '◎'}</span>; }
+function download(filename: string, content: string, mime: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const anchor = window.document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export default function App() {
   const state = useQuiltStore();
-  const active = currentViewDocument(state);
-  const selected: TextRegionMetadata | undefined = state.selectedNodeId ? active.text.regionMetadata.find((region) => region.id === state.selectedNodeId) : undefined;
-  const selectedNested = state.selectedNodeId ? active.text.nestedQuilts.find((nested) => nested.id === state.selectedNodeId) : undefined;
-  const [subject, setSubject] = useState(active.metadata.subject);
-  const [seed, setSeed] = useState(active.seed);
-  const [controls, setControls] = useState<Partial<GenerationControls>>({});
-  const [compare, setCompare] = useState(false);
-  const [pureText, setPureText] = useState(true);
-  const [llmOutput, setLlmOutput] = useState('');
-  const [llmFilename, setLlmFilename] = useState(`${active.id}-continuation.txt`);
-  const [showLlmSaver, setShowLlmSaver] = useState(false);
-  const [error, setError] = useState<string>();
+  const active = state.document;
+  const runner = useRef<GenerationRunner>(null);
+  const actionSequence = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
-  const preset = PRESETS.find((entry) => entry.id === state.presetId) ?? PRESETS[0];
-  const currentFavorite = state.favorites.some((favorite) => favorite.id === state.document.id);
-  const nestedLabel = useMemo(() => state.viewPath.length ? state.viewPath[state.viewPath.length - 1].slice(0, 18) : 'ROOT FIELD', [state.viewPath]);
+  const llmInput = useRef<HTMLTextAreaElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+  const [showLlmSaver, setShowLlmSaver] = useState(false);
+  const [llmOutput, setLlmOutput] = useState('');
+  const [llmFilename, setLlmFilename] = useState('quilt-continuation.txt');
+  const [llmError, setLlmError] = useState('');
+  useEffect(() => { if (showLlmSaver) llmInput.current?.focus(); }, [showLlmSaver]);
+  const collection = useMemo(() => [...state.saved, ...state.favorites].flatMap(value => {
+    try { const document = JSON.parse(value); return [{ id: document.id as string, title: document.metadata.title as string, value }]; }
+    catch { return []; }
+  }).filter((entry, index, entries) => entries.findIndex(other => other.id === entry.id) === index), [state.saved, state.favorites]);
 
-  const generate = () => { setError(undefined); const requestedSeed = seed.trim(); const nextSeed = requestedSeed && requestedSeed !== active.seed ? requestedSeed : randomizeSeed(); setSeed(nextSeed); state.generate(subject, nextSeed, state.presetId, controls, state.topologyFamily); };
-  const mutate = (operation: MutationOperation) => { state.mutate(operation, `${active.seed}::${operation}::${state.document.history.length + 1}`, state.selectedNodeId); };
-  const updateControl = (key: NumericControl, value: number) => setControls((current) => ({ ...current, [key]: value }));
-  const importFile = async (event: ChangeEvent<HTMLInputElement>) => { const file = event.target.files?.[0]; if (!file) return; try { state.importDocument(deserializeDocument(await file.text())); setError(undefined); } catch (caught) { setError(caught instanceof Error ? caught.message : 'The selected file is not a valid text-native Quilt document.'); } event.target.value = ''; };
-  const exportPrompt = () => download(`${active.id}.prompt.txt`, quiltDocumentToPrompt(active), 'text/plain;charset=utf-8');
-  const exportText = () => { download(`${active.id}.txt`, documentToTextArtifact(active), 'text/plain;charset=utf-8'); exportPrompt(); };
-  const openLlmSaver = () => { setLlmFilename(`${active.id}-continuation.txt`); setShowLlmSaver(true); };
-  const saveLlmOutput = () => { const artifact = extractTextArtifact(llmOutput); if (!artifact.trim()) { setError('Paste the LLM response before saving the .txt artifact.'); return; } download(ensureTextFilename(llmFilename, `${active.id}-continuation.txt`), artifact, 'text/plain;charset=utf-8'); setShowLlmSaver(false); setLlmOutput(''); };
-  const copyText = async () => { try { await navigator.clipboard.writeText(documentToText(active)); } catch { setError('Copy is unavailable in this browser; use Export .txt instead.'); } };
+  useEffect(() => {
+    const instance = new GenerationRunner(() => new Worker(new URL('./generation/generation.worker.ts', import.meta.url), { type: 'module' }),
+      result => {
+        useQuiltStore.getState().acceptDocument(result.document, result.serialized);
+        setBusy(false); setFeedback('New quilt ready.');
+      }, message => { setBusy(false); setError(message); setFeedback(''); });
+    runner.current = instance;
+    window.addEventListener('pagehide', flushWorkspace);
+    if (!useQuiltStore.getState().document) { setBusy(true); setFeedback('Generating your first quilt…'); instance.generate(randomRecipe()); }
+    return () => { instance.cancel(); runner.current = null; window.removeEventListener('pagehide', flushWorkspace); };
+  }, []);
 
-  return <div className="studio-shell">
-    <header className="topbar">
-      <div className="brand-lockup"><div className="brand-mark">⟡⌁</div><div><span className="eyebrow">TEXT-NATIVE GENERATIVE MEDIUM</span><h1>Loom <em>/ Quilt Protocol</em></h1></div></div>
-      <div className="symbient"><span>{active.artDirection.symbient.kaomoji}</span><div><strong>{active.artDirection.symbient.name}</strong><small>{active.artDirection.symbient.philosophy}</small></div></div>
-      <div className="top-actions"><button className={currentFavorite ? 'icon-button active' : 'icon-button'} onClick={() => state.toggleFavorite()} aria-label="Toggle favorite">{currentFavorite ? '★' : '☆'}</button><button className="quiet-button" onClick={() => state.saveCurrent()}>Save field</button><button className="quiet-button" onClick={() => fileInput.current?.click()}>Import JSON</button><input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={importFile} /></div>
-    </header>
+  function generate() {
+    actionSequence.current++;
+    setError(''); setBusy(true); setFeedback('Generating a new quilt…');
+    runner.current?.generate(randomRecipe());
+  }
+  function cancel() {
+    actionSequence.current++;
+    runner.current?.cancel(); setBusy(false); setFeedback('Generation cancelled.');
+  }
+  function restore(serialized: string) {
+    actionSequence.current++;
+    try {
+      const document = deserializeDocument(serialized);
+      runner.current?.cancel(); setBusy(false);
+      state.acceptDocument(document, JSON.stringify(document)); setError(''); setFeedback('Quilt opened.');
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not open this quilt.'); }
+  }
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { setError('Choose a Quilt JSON file smaller than 20 MB.'); event.target.value = ''; return; }
+    // Import is an explicit interruption, so pending generation cannot overwrite it.
+    runner.current?.cancel(); setBusy(false);
+    const sequence = ++actionSequence.current;
+    try {
+      const serialized = await file.text();
+      if (sequence === actionSequence.current) restore(serialized);
+    } catch { if (sequence === actionSequence.current) setError('This file could not be read. Try another Quilt JSON file.'); }
+    event.target.value = '';
+  }
+  function exportFile(kind: 'text' | 'prompt' | 'json' | 'svg') {
+    if (!active) return;
+    try {
+      if (kind === 'text') download(`${active.id}.txt`, documentToTextArtifact(active), 'text/plain;charset=utf-8');
+      if (kind === 'prompt') download(`${active.id}.prompt.txt`, quiltDocumentToPrompt(active), 'text/plain;charset=utf-8');
+      if (kind === 'json') download(`${active.id}.json`, serializeDocument(active), 'application/json');
+      if (kind === 'svg') download(`${active.id}.svg`, documentToSvg(active), 'image/svg+xml');
+      setError(''); setFeedback('Export downloaded.');
+    } catch { setError('This export could not be created. Try another format.'); }
+  }
+  async function copyText() {
+    if (!active) return;
+    try { await navigator.clipboard.writeText(documentToText(active)); setError(''); setFeedback('Quilt copied.'); }
+    catch { setError('Clipboard access is unavailable. Download the text file instead.'); }
+  }
+  function saveLlmOutput() {
+    const artifact = extractTextArtifact(llmOutput);
+    if (!artifact.trim()) { setLlmError('Paste a response before saving.'); return; }
+    download(ensureTextFilename(llmFilename, 'quilt-continuation.txt'), artifact, 'text/plain;charset=utf-8');
+    setShowLlmSaver(false); setFeedback('Continuation downloaded.');
+  }
+
+  return <div className="loom-shell">
+    <header className="masthead"><div className="brand"><h1>Loom<span aria-hidden="true">↗</span></h1><p>Text, woven into worlds.</p></div><span className="edition">QUILT PROTOCOL / LOCAL GENERATIVE ART</span></header>
     <main className="workspace">
-      <aside className="panel control-panel">
-        <div className="panel-heading"><div><span className="eyebrow">01 / GENERATE</span><h2>Compose text</h2></div><span className="status-dot" title="Local deterministic engine" /></div>
-        <label className="field-label">subject<textarea value={subject} onChange={(event) => setSubject(event.target.value)} rows={3} placeholder="an invisible condition, not an object" /></label>
-        <button className="primary-button" onClick={generate}><span>Generate Quilt</span><span>↗</span></button>
-        <details className="technical-drawer"><summary>technical details</summary>
-        <label className="field-label">seed<div className="input-with-action"><input value={seed} onChange={(event) => setSeed(event.target.value)} /><button onClick={() => setSeed(randomizeSeed())} aria-label="Randomize seed">↗</button></div></label>
-        <label className="field-label">preset<select value={state.presetId} onChange={(event) => state.generate(subject, seed, event.target.value, controls, state.topologyFamily)}>{PRESETS.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select><small className="field-hint">{preset.description}</small></label>
-        <label className="field-label">topology<select value={state.topologyFamily} onChange={(event) => state.setTopologyFamily(event.target.value as TopologyFamily)}>{TOPOLOGIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small className="field-hint">Cell-aligned spatial guidance.</small></label>
-        <div className="batch-actions"><button onClick={() => state.batchGenerate(subject, seed, state.presetId, 4, controls, state.topologyFamily)}>4 variants</button><button onClick={() => state.batchGenerate(subject, seed, state.presetId, 9, controls, state.topologyFamily)}>9 variants</button></div>
-        <div className="mutation-deck"><div className="section-caption"><span>mutate text</span><span className="mono">{state.selectedNodeId ? 'selection active' : 'all regions'}</span></div><div className="mutation-grid"><button onClick={() => mutate('mutate-all')}>mutate all</button><button onClick={() => mutate('reroll-panel-contents')}>reroll panel</button><button onClick={() => mutate('reroll-topology')}>reroll topology</button><button onClick={() => mutate('add-semantic-bridge')}>add bridge</button><button onClick={() => mutate('increase-silence')}>more silence</button><button onClick={() => mutate('convert-to-macro-glyph')}>macro-glyph</button></div></div>
-        <div className="control-section"><div className="section-caption"><span>resolved controls</span><span className="mono">{preset.label}</span></div>{CONTROL_LABELS.map(([key, label, min, max, step]) => { const value = controls[key] ?? preset.controls[key]; return <label className="range-row" key={key}><span>{label}</span><output>{formatControl(value as number)}</output><input type="range" min={min} max={max} step={step} value={value as number} onChange={(event) => updateControl(key, Number(event.target.value))} /></label>; })}<label className="toggle wide-toggle"><input type="checkbox" checked={Boolean(controls.emojiMode ?? preset.controls.emojiMode)} onChange={(event) => setControls((current) => ({ ...current, emojiMode: event.target.checked }))} /><span />optional emoji dialect</label><label className="toggle wide-toggle"><input type="checkbox" checked={Boolean(controls.wordlessMode ?? preset.controls.wordlessMode)} onChange={(event) => setControls((current) => ({ ...current, wordlessMode: event.target.checked }))} /><span />wordless glyph art</label></div>
-        </details>
-        <div className="control-footer"><span className="mono">{active.text.width} × {active.text.height} cells</span><span>plain text / v2.0</span></div>
-      </aside>
-      <section className="canvas-column">
-        <div className="canvas-toolbar"><div className="breadcrumbs"><button className={!state.viewPath.length ? 'crumb active' : 'crumb'} onClick={() => state.navigateTo(0)}>ROOT</button>{state.viewPath.map((path, index) => <span key={path}><i>›</i><button className={index === state.viewPath.length - 1 ? 'crumb active' : 'crumb'} onClick={() => state.navigateTo(index + 1)}>{index === state.viewPath.length - 1 ? nestedLabel : path.slice(0, 9)}</button></span>)}</div><div className="toolbar-actions"><span className="quality-chip">Q {active.quality.overall}</span><label className="toggle"><input type="checkbox" checked={pureText} onChange={(event) => setPureText(event.target.checked)} /><span />pure text</label><label className="toggle"><input type="checkbox" checked={active.artDirection.controls.emojiMode} readOnly /><span />emoji {active.artDirection.controls.emojiMode ? 'on' : 'off'}</label><label className="toggle"><input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} /><span />compare</label><label className="toggle"><input type="checkbox" checked={state.metadataOverlay} onChange={(event) => state.setMetadataOverlay(event.target.checked)} /><span />info</label><button className="text-button" onClick={() => { state.navigateTo(0); state.select(undefined); }}>reset</button><button className="text-button" onClick={copyText}>Copy</button><button className="text-button" onClick={exportText}>.txt + prompt</button><button className="text-button" onClick={openLlmSaver}>LLM → .txt</button><button className="text-button" onClick={exportPrompt}>Prompt</button><button className="text-button" onClick={() => download(`${active.id}.json`, serializeDocument(active), 'application/json')}>JSON</button><button className="text-button" onClick={() => download(`${active.id}.svg`, documentToSvg(active), 'image/svg+xml')}>SVG</button></div></div>
-        <div className={compare ? 'artboard compare-mode' : 'artboard'}>{compare && state.variants[1] ? <div className="comparison-cell">{!active.artDirection.controls.wordlessMode ? <span className="art-label">A / {active.seed}</span> : null}<TextQuiltSurface document={active} pureText={pureText} metadataOverlay={state.metadataOverlay} onSelect={state.select} onEnterNested={state.enterNestedText} /></div> : null}<div className="comparison-cell">{!active.artDirection.controls.wordlessMode ? <span className="art-label">{compare ? `B / ${state.variants[1]?.seed ?? active.seed}` : `${active.metadata.title} / ${active.seed}`}</span> : null}<TextQuiltSurface document={compare && state.variants[1] ? state.variants[1] : active} pureText={pureText} metadataOverlay={state.metadataOverlay} onSelect={compare ? undefined : state.select} onEnterNested={compare ? undefined : state.enterNestedText} /></div>{!active.artDirection.controls.wordlessMode ? <div className="canvas-note"><span>{active.text.width} × {active.text.height} CELLS</span><span>{active.topology.name}</span><span>{active.text.glyphDialect}</span></div> : null}</div>
-        <div className="canvas-caption"><span>{active.artDirection.controls.wordlessMode ? '' : active.metadata.patchnote}</span><span className="artifact-meta"><span className="mono">{active.id.slice(0, 12)} · {active.seed.slice(0, 12)} · {active.metadata.createdBy} · {active.palette.paletteId ?? 'mono'}</span><span className="palette-swatches">{active.palette.colors.slice(0, 8).map((color) => <i key={color} style={{ background: color }} aria-label={color} />)}</span></span></div>
+      <section className="artwork-column" aria-label="Quilt artwork">
+        <div className="artwork-heading"><span>THE FIELD</span><span>{active ? `${active.text.width} × ${active.text.height} cells` : 'A new world is on its way'}</span></div>
+        <div className="artboard" aria-busy={busy}>
+          {active ? <TextQuiltSurface document={active} /> : <div className="empty-artwork"><span aria-hidden="true">┌─┬─┐<br/>├─┼─┤<br/>└─┴─┘</span><p>{error ? 'Your next quilt is one press away.' : 'Weaving your first quilt…'}</p></div>}
+        </div>
+        <div className="artwork-caption"><p>{active?.metadata.subject ?? 'Every press opens a different possibility.'}</p><span>{active?.topology.name ?? 'TEXT-NATIVE'} / {active?.generation.presetId ?? 'LOOM'}</span></div>
       </section>
-      <aside className="panel inspector-panel">
-        <div className="panel-heading"><div><span className="eyebrow">02 / INSPECT</span><h2>{selected ? 'Selected panel' : selectedNested ? 'Nested Quilt' : 'Field signal'}</h2></div><span className="node-count">{active.text.width}×{active.text.height}</span></div>
-        {selected ? <div className="inspector-content"><div className="selected-title"><NodeTypeMark type="region" /><div><strong>{selected.semanticRole}</strong><span className="mono">panel · {selected.id}</span></div></div><div className="data-grid"><span>bounds</span><strong>{selected.bounds.width} × {selected.bounds.height}</strong><span>origin</span><strong>{selected.bounds.x}, {selected.bounds.y}</strong><span>border</span><strong>{selected.borderMode}</strong><span>locked</span><strong>{selected.locked ? 'yes' : 'no'}</strong></div><div className="inspector-actions"><button onClick={() => state.toggleLock()}>{selected.locked ? 'Unlock panel' : 'Lock panel'}</button><button onClick={() => mutate('mutate-region')}>Mutate panel</button><button onClick={() => mutate('open-border')}>Open border</button><button onClick={() => mutate('close-border')}>Close border</button><button onClick={() => mutate('widen-panel')}>Widen panel</button><button onClick={() => mutate('heighten-panel')}>Heighten panel</button><button onClick={() => mutate('increase-density')}>Increase density</button><button onClick={() => mutate('increase-textual-compression')}>More text</button></div><div className="inspector-note"><span className="eyebrow">LOCAL TEXT</span><pre className="local-lines">{selected.localLines.join('\n')}</pre></div></div> : selectedNested ? <div className="inspector-content"><div className="selected-title"><NodeTypeMark type="nested" /><div><strong>semantic zoom</strong><span className="mono">nested Quilt · {selectedNested.id}</span></div></div><div className="data-grid"><span>bounds</span><strong>{selectedNested.bounds.width} × {selectedNested.bounds.height}</strong><span>seed</span><strong className="truncate">{selectedNested.document.seed}</strong><span>dialect</span><strong>{selectedNested.document.text.glyphDialect}</strong></div><div className="inspector-actions"><button onClick={() => state.enterNestedText(selectedNested.id)}>Enter Quilt</button><button onClick={() => state.promoteCurrent()}>Promote</button><button onClick={() => mutate('deepen-recursion')}>Deepen</button><button onClick={() => mutate('flatten-recursion')}>Flatten</button></div></div> : <div className="empty-inspector"><div className="empty-symbol">⟡</div><p>Select a panel in the text surface. Double-click a nested field to enter it at native textual scale.</p><span className="mono">Every visible mark is a character cell.</span></div>}
-        {!selected && !selectedNested && active.proceduralComposition ? <div className="composition-inspector"><div className="section-caption"><span>loom composition dna</span><span className="mono">v{active.proceduralComposition.version}</span></div><div className="data-grid"><span>world</span><strong className="truncate">{active.proceduralComposition.dna.worldArchetype}</strong><span>grammar</span><strong>{active.proceduralComposition.dna.primaryGrammar}</strong><span>orientation</span><strong>{active.proceduralComposition.dna.dominantOrientation}</strong><span>symmetry</span><strong>{active.proceduralComposition.dna.symmetryMode}</strong><span>nodes</span><strong>{active.proceduralComposition.nodes.length} / {active.proceduralComposition.budgets.nodes}</strong><span>motifs</span><strong>{active.proceduralComposition.nodes.filter((node) => node.kind === 'motif').length}</strong><span>history</span><strong>{active.proceduralComposition.history.length}</strong></div></div> : null}
-        <div className="quality-block"><div className="section-caption"><span>text critic</span><span className="quality-chip small">{active.quality.overall} / 100</span></div>{active.quality.warnings.slice(0, 5).map((warning) => <div className={`warning ${warning.severity}`} key={warning.code}><span>{warning.severity === 'warning' ? '△' : '·'}</span><div><strong>{warning.message}</strong><small>{warning.advice}</small></div></div>)}{!active.quality.warnings.length ? <div className="clean-note">Alignment holds. The ecology stays legible.</div> : null}</div>
+      <aside className="action-column" aria-label="Quilt actions">
+        <Panel className="action-panel">
+          <div className="generate-group"><span className="module-label">01 / A NEW WORLD</span><h2>Let the thread wander.</h2><p>A fresh subject, structure, palette and rhythm. Every time.</p><Button tone="orange" size="lg" className="generate-button" onClick={generate} aria-describedby="generation-help">Generate quilt <span aria-hidden="true">↗</span></Button><p id="generation-help" className="help">{busy ? 'Press again to start a different quilt.' : 'All parameters are randomized together.'}</p><Button onClick={cancel} disabled={!busy}>Cancel generation</Button>
+            <div className="feedback" role="status" aria-live="polite">{feedback}</div>
+            {error && <div className="error-message" role="alert">{error}</div>}
+            {state.storageWarning && <p className="storage-warning" role="status">{state.storageWarning}</p>}
+          </div>
+          <div className="export-group"><span className="module-label">02 / TAKE IT WITH YOU</span><h2>Keep the quilt.</h2><div className="export-grid"><Button disabled={!active} onClick={() => exportFile('text')}>Text .txt</Button><Button disabled={!active} onClick={() => exportFile('svg')}>Artwork .svg</Button><Button disabled={!active} onClick={() => exportFile('json')}>Quilt .json</Button><Button disabled={!active} onClick={() => exportFile('prompt')}>LLM prompt</Button></div><Button disabled={!active} onClick={copyText}>Copy artwork</Button><p className="help">Text keeps the exact character matrix and a generation manifest. JSON keeps the full quilt.</p></div>
+          <div className="collection-group"><span className="module-label">03 / YOUR THREADS</span><div className="collection-actions"><Button disabled={!active} onClick={() => { state.saveCurrent(); setFeedback('Quilt added to your saved list.'); }}>Save quilt</Button><Button onClick={() => fileInput.current?.click()}>Open JSON</Button></div><input ref={fileInput} type="file" accept="application/json,.json" aria-label="Open Quilt JSON" hidden onChange={importFile}/>
+            {collection.length > 0 && <details className="saved-quilts"><summary>Saved quilts ({collection.length})</summary><div>{collection.map(entry => <Button key={entry.id} onClick={() => restore(entry.value)}>{entry.title}</Button>)}</div></details>}
+            <Button onClick={() => { setLlmError(''); setLlmFilename(`${active?.id ?? 'quilt'}-continuation.txt`); setShowLlmSaver(true); }}>Save LLM response</Button>
+            {active && <details className="recipe-details"><summary>About this quilt</summary><Badge tone="blue">{active.artDirection.controls.wordlessMode ? 'Wordless' : 'Text & glyphs'}</Badge><p>{active.metadata.patchnote}</p><dl><dt>Seed</dt><dd>{active.seed}</dd><dt>Quality</dt><dd>{active.quality.overall} / 100</dd><dt>Palette</dt><dd>{active.palette.paletteId}</dd></dl><p className="help">The recipe is preserved in exported files.</p></details>}
+          </div>
+        </Panel>
       </aside>
     </main>
-    <section className="history-strip"><div className="history-heading"><div><span className="eyebrow">03 / VARIANTS + HISTORY</span><h2>Recent fields</h2></div><span className="mono">{state.document.history.length} events · {state.favorites.length} favorites</span></div><div className="variant-list">{state.variants.map((variant, index) => <button className={variant.id === state.document.id ? 'variant-card active' : 'variant-card'} key={`${variant.id}-${index}`} onClick={() => state.importDocument(variant)}><span className="variant-number">{String(index + 1).padStart(2, '0')}</span><div className="variant-glyphs">{variant.text.lines[1]?.slice(0, 26)}</div><strong>{variant.topology.name}</strong><small>{variant.seed}</small><span className="variant-quality">Q {variant.quality.overall}</span></button>)}</div></section>
-    {error ? <div className="toast error-toast"><strong>Action blocked</strong><span>{error}</span><button onClick={() => setError(undefined)}>×</button></div> : null}
-    {showLlmSaver ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowLlmSaver(false); }}><section className="artifact-modal" role="dialog" aria-modal="true" aria-labelledby="artifact-modal-title"><div className="panel-heading"><div><span className="eyebrow">FILE BRIDGE</span><h2 id="artifact-modal-title">Save LLM response</h2></div><button className="modal-close" onClick={() => setShowLlmSaver(false)} aria-label="Close">×</button></div><p>Paste the response from a chat that returned the artwork inline. Markdown fences are removed, but spaces inside the character matrix are preserved.</p><label className="field-label">filename<input value={llmFilename} onChange={(event) => setLlmFilename(event.target.value)} /></label><textarea className="llm-output-input" value={llmOutput} onChange={(event) => setLlmOutput(event.target.value)} placeholder="Paste the complete character-art response here…" autoFocus /><div className="modal-actions"><button className="quiet-button" onClick={() => setShowLlmSaver(false)}>Cancel</button><button className="primary-button" onClick={saveLlmOutput}>Download .txt <span>↗</span></button></div></section></div> : null}
+    <footer className="page-footer"><span>Every visible mark is a character cell.</span><span>Made here. Kept here.</span></footer>
+    <Dialog open={showLlmSaver} onOpenChange={setShowLlmSaver} title="Save LLM response" description="Paste a continuation returned inline. Markdown fences are removed; spaces in the artwork are preserved." footer={<><Button onClick={() => setShowLlmSaver(false)}>Cancel</Button><Button tone="orange" onClick={saveLlmOutput}>Download .txt</Button></>}>
+      <div className="bridge-fields"><TextField label="Filename" value={llmFilename} onChange={event => setLlmFilename(event.target.value)} /><label className="response-label" htmlFor="llm-response">LLM response</label><textarea ref={llmInput} id="llm-response" rows={10} value={llmOutput} onChange={event => { setLlmOutput(event.target.value); setLlmError(''); }} aria-invalid={Boolean(llmError)} aria-describedby={llmError ? 'llm-error' : undefined} />{llmError && <p id="llm-error" role="alert">{llmError}</p>}</div>
+    </Dialog>
   </div>;
 }

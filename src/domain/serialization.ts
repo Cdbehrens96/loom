@@ -52,6 +52,15 @@ function validateDocumentShape(value: unknown, path: string, errors: string[], n
   if (!isRecord(value)) { errors.push(`${path} must be an object`); return false; }
   if (value.schemaVersion !== '2.0') errors.push(`${path}.schemaVersion must be "2.0"; version 1 graphical documents are legacy and are not auto-migrated`);
   for (const key of ['id', 'seed', 'metadata', 'semanticField', 'artDirection', 'palette', 'topology', 'compositionPlan', 'root', 'text', 'generation', 'quality', 'history']) if (!(key in value)) errors.push(`${path}.${key} is required`);
+  for (const key of ['id', 'seed']) if (typeof value[key] !== 'string' || !value[key]) errors.push(`${path}.${key} must be a non-empty string`);
+  const metadata = value.metadata;
+  if (!isRecord(metadata) || ['title', 'subject', 'patchnote'].some(key => typeof metadata[key] !== 'string')) errors.push(`${path}.metadata must contain title, subject and patchnote strings`);
+  if (!isRecord(value.artDirection) || !isRecord(value.artDirection.controls)) errors.push(`${path}.artDirection.controls must be an object`);
+  const palette = value.palette;
+  if (!isRecord(palette) || typeof palette.background !== 'string' || typeof palette.foreground !== 'string' || !Array.isArray(palette.colors) || !palette.colors.length || palette.colors.some(color => typeof color !== 'string')) errors.push(`${path}.palette must contain background, foreground and color strings`);
+  if (!isRecord(value.topology) || typeof value.topology.name !== 'string') errors.push(`${path}.topology.name must be a string`);
+  if (!isRecord(value.generation) || typeof value.generation.presetId !== 'string') errors.push(`${path}.generation.presetId must be a string`);
+  if (!isRecord(value.quality) || typeof value.quality.overall !== 'number' || !Number.isFinite(value.quality.overall)) errors.push(`${path}.quality.overall must be a finite number`);
   validateNode(value.root, `${path}.root`, errors, 0, nestingDepth);
   const artDirection = isRecord(value.artDirection) && isRecord(value.artDirection.controls) ? value.artDirection.controls : undefined;
   validateText(value.text, `${path}.text`, errors, nestingDepth, artDirection?.emojiMode === true);
@@ -62,7 +71,7 @@ function validateDocumentShape(value: unknown, path: string, errors: string[], n
 export function validateQuiltDocument(value: unknown): ValidationResult {
   const errors: string[] = [];
   validateDocumentShape(value, 'document', errors, 0);
-  if (isRecord(value) && value.schemaVersion === '2.0' && isRecord(value.root)) {
+  if (!errors.length && isRecord(value) && value.schemaVersion === '2.0' && isRecord(value.root)) {
     const nodeCount = countSceneNodes(value.root as QuiltNode);
     if (nodeCount > 1200) errors.push(`document contains ${nodeCount} semantic nodes; the safety limit is 1200`);
     const controls = isRecord(value.artDirection) && isRecord(value.artDirection.controls) ? value.artDirection.controls : undefined;

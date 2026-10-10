@@ -15,20 +15,21 @@ export type PersistedWorkspace = {
 
 export function loadWorkspace(): PersistedWorkspace | undefined {
   if (typeof window === 'undefined') return undefined;
-  const serialized = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
-  if (!serialized) return undefined;
   try {
+    const serialized = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!serialized) return undefined;
     const parsed = JSON.parse(serialized) as PersistedWorkspace;
     if (typeof parsed.activeDocument !== 'string' || !Array.isArray(parsed.favorites) || !Array.isArray(parsed.saved)) return undefined;
-    return parsed;
+    return { ...parsed, favorites: parsed.favorites.filter(value => typeof value === 'string'), saved: parsed.saved.filter(value => typeof value === 'string'), recentSeeds: Array.isArray(parsed.recentSeeds) ? parsed.recentSeeds.filter(value => typeof value === 'string') : [] };
   } catch {
     return undefined;
   }
 }
 
-export function persistWorkspace(workspace: PersistedWorkspace): void {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace));
+export function persistWorkspace(workspace: PersistedWorkspace): boolean {
+  if (typeof window === 'undefined') return false;
+  try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace)); return true; }
+  catch { return false; }
 }
 
 export function encodeDocuments(documents: QuiltDocument[]): string[] { return documents.map(serializeDocument); }

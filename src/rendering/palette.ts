@@ -17,6 +17,27 @@ function hsl(hue: number, saturation: number, lightness: number): string {
   return `hsl(${Math.round((hue + 360) % 360)} ${Math.round(saturation * 100)}% ${Math.round(lightness * 100)}%)`;
 }
 
+function luminance(hue: number, saturation: number, lightness: number): number {
+  const h = ((hue % 360) + 360) % 360 / 30;
+  const a = saturation * Math.min(lightness, 1 - lightness);
+  const channel = (n: number) => {
+    const k = (n + h) % 12;
+    const value = lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(4);
+}
+
+/** The emitted HSL values are rounded, so measure those same values. */
+export function paletteContrast(foreground: string, background: string): number {
+  const parse = (value: string) => {
+    const match = value.match(/hsl\((\d+) (\d+)% (\d+)%\)/);
+    return match ? luminance(Number(match[1]), Number(match[2]) / 100, Number(match[3]) / 100) : 0;
+  };
+  const a = parse(foreground), b = parse(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 export function buildPresentationPalette(seed: string, base: QuiltPalette, genome: CompositionGenome): QuiltPalette {
   const random = new SeededRandom(deriveSeed(seed, 'presentation-palette'));
   const dna = genome.palette;
@@ -27,8 +48,13 @@ export function buildPresentationPalette(seed: string, base: QuiltPalette, genom
     const progress = size === 1 ? 1 : index / (size - 1);
     const hue = dna.hue + Math.sin(progress * Math.PI) * dna.span + random.range(-3, 3);
     const saturation = Math.min(0.88, dna.chroma * (0.55 + progress * 0.55));
-    const lightness = dna.direction === 'inverted' ? 0.78 - progress * 0.37 : dna.lightness - 0.2 + progress * 0.34;
-    return hsl(hue, saturation, Math.max(0.24, Math.min(0.9, lightness)));
+    let lightness = Math.max(0.24, Math.min(0.9, dna.direction === 'inverted' ? 0.78 - progress * 0.37 : dna.lightness - 0.2 + progress * 0.34));
+    let color = hsl(hue, saturation, lightness);
+    while (paletteContrast(color, background) < 4.5 && lightness < 0.96) {
+      lightness += 0.02;
+      color = hsl(hue, saturation, lightness);
+    }
+    return color;
   });
   return { ...base, background, void: background, foreground: colors[0], accent: colors[Math.min(1, colors.length - 1)], muted: colors[Math.floor(colors.length / 2)], colors, mode: dna.mode, density: DENSITY_TABLE, paletteId: `P${hashSeed(`${seed}:${dna.hue}:${size}`).toString(16).slice(0, 4)}` };
 }

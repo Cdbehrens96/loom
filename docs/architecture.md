@@ -7,7 +7,7 @@
 The character matrix is the artwork. Semantic generation may be rich and recursive upstream, but no renderer is allowed to reinterpret semantic nodes as arbitrary geometry.
 
 ```text
-subject + seed + preset
+random coherent recipe (subject + seed + preset + all controls)
           |
 semantic field + dialect + relationships
           |
@@ -33,11 +33,11 @@ TextQuiltDocument { width, height, lines[] }
 - `src/generation/ecology/surface.ts` populates existing structures with attached motifs, supported inhabitants, history scars, and subordinate atmospheric fields.
 - `src/generation/passes/renderComposition.ts` resolves structural, connector, motif, habitat, surface, atmosphere, and recursive layers with explicit occupancy priorities before the final rows are emitted.
 - `src/compilation/textQuilt.ts` is the layout compiler. It allocates integer character-cell regions, draws borders and patterns, blits nested matrices, and records region metadata.
-- `src/rendering/text` presents the canonical rows in a monospaced `<pre>`. Selection and semantic zoom are derived from character-cell coordinates.
+- `src/rendering/text` presents the canonical rows in a monospaced `<pre>`. It fits the whole artwork to available space; individual section selection and semantic zoom are not exposed.
 - `src/rendering/svg/exportSvg.tsx` emits one SVG text row per canonical line. It is an export/presentation layer, never a source of geometry.
 - `src/generation/mutations` mutates text regions, borders, bridges, dialects, macros, and recursion deterministically.
 - `src/quality` evaluates row widths, safe glyphs, panel variance, textual void, border pressure, relationships, nested legibility, silhouette, hierarchy, scale contrast, rhythm, motif coherence, structural integrity, detail distribution, inhabitance, material coherence, and novelty.
-- `src/state` keeps parent/child document navigation, persistence, favorites, variants, locks, and history.
+- `src/state` keeps the completed document, browser saves, legacy favorites and guarded deferred persistence. No section-editor state remains.
 
 The older semantic `root` scene graph is retained as upstream inspectable provenance for v2 compatibility and history. It is not a visual source of truth and is never passed to the renderer. All visible work comes from `document.text.lines`.
 
@@ -84,3 +84,28 @@ Presentation is downstream of the canonical rows. A palette is monochrome or an 
 `generationManifest` stores the resolved controls, genome, signature, quality dimensions, seed, ID, and provenance. `documentToTextArtifact()` puts the human-readable JSON manifest below four blank rows; `document.text.lines` remains the artwork. JSON remains the full-fidelity artifact.
 
 The optional refinement seam is server-only by design. `src/refinement/plan.ts` defines a bounded operation vocabulary and validates cell bounds. `src/server/refinementEndpoint.ts` accepts an injected model caller; no browser module reads or transports `OPENAI_SECRET_KEY`. A future Node adapter may read `OPENAI_MODEL` and credentials server-side and return a validated plan. Local generation remains independent and canonical.
+
+## One-press interface and execution
+
+`randomRecipe.ts` samples every `GenerationControls` field and the subject, preset
+and topology from one seed. Density/negative-space regimes follow the selected
+preset; recursive depth and node budgets are bounded. The saved manifest retains
+the complete resolved recipe for deterministic reuse. The existing program-space
+generator and canonical character-matrix compiler remain the generation engine.
+
+`GenerationRunner` reuses an idle worker for sequential generations, terminates
+an unfinished worker when superseded/cancelled, rejects stale responses, and
+reports startup/runtime/transfer failures and a 15-second deadline. The worker
+evaluates quality once in the generator and serializes compact JSON off the UI
+thread. App state updates only on completion. Import invalidates pending generation
+and uses an action sequence to ignore delayed file reads after a newer action.
+
+The renderer memoizes color runs and measures fit in a layout effect. Busy/status
+updates do not rebuild unchanged rows. Palette lightness is raised as necessary
+for 4.5:1 text contrast; character rows and palette-export correspondence remain
+unchanged. UI layout uses actual Sheol public React exports and shared tokens.
+
+Persistence runs after the completion paint, replaces pending writes, and catches
+read/quota/security errors. JSON/string storage still runs on the browser main
+thread; very large legacy collections can incur storage costs. Local browser
+saves are best effort; exported files are the durable portable copy.
