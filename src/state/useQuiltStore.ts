@@ -5,11 +5,17 @@ import { loadWorkspace, persistWorkspace } from '../persistence/localStore';
 
 const persisted = loadWorkspace();
 let initial: QuiltDocument | undefined;
-try { if (persisted?.activeDocument) initial = deserializeDocument(persisted.activeDocument); } catch { /* ignore stale data */ }
+try {
+  if (persisted?.activeDocument) initial = deserializeDocument(persisted.activeDocument);
+} catch {
+  /* ignore stale data */
+}
 
 type QuiltStore = {
   document?: QuiltDocument;
   serialized: string;
+  inverted: boolean;
+  invert: () => void;
   saved: string[];
   favorites: string[];
   recentSeeds: string[];
@@ -20,12 +26,18 @@ type QuiltStore = {
 let pending: ReturnType<typeof setTimeout> | undefined;
 export function flushWorkspace() {
   clearTimeout(pending);
-    const state = useQuiltStore.getState();
-    if (!state.document) return;
-    const stored = persistWorkspace({ activeDocument: state.serialized, favorites: state.favorites,
-      saved: state.saved, recentSeeds: state.recentSeeds, history: state.document.history,
-      presetId: state.document.generation.presetId });
-    useQuiltStore.setState({ storageWarning: stored ? undefined : 'Browser storage is unavailable. Export a file to keep this quilt.' });
+  const state = useQuiltStore.getState();
+  if (!state.document) return;
+  const stored = persistWorkspace({
+    activeDocument: state.serialized,
+    inverted: state.inverted,
+    favorites: state.favorites,
+    saved: state.saved,
+    recentSeeds: state.recentSeeds,
+    history: state.document.history,
+    presetId: state.document.generation.presetId,
+  });
+  useQuiltStore.setState({ storageWarning: stored ? undefined : 'Storage unavailable. Download to keep this quilt.' });
 }
 function schedulePersist() {
   clearTimeout(pending);
@@ -33,16 +45,39 @@ function schedulePersist() {
   pending = setTimeout(flushWorkspace, 100);
 }
 export const useQuiltStore = create<QuiltStore>((set, get) => ({
-  document: initial, serialized: initial ? persisted!.activeDocument : '',
-  saved: persisted?.saved ?? [], favorites: persisted?.favorites ?? [], recentSeeds: persisted?.recentSeeds ?? [],
+  inverted: persisted?.inverted === true,
+  invert: () => {
+    set({ inverted: !get().inverted });
+    schedulePersist();
+  },
+  document: initial,
+  serialized: initial ? persisted!.activeDocument : '',
+  saved: persisted?.saved ?? [],
+  favorites: persisted?.favorites ?? [],
+  recentSeeds: persisted?.recentSeeds ?? [],
   acceptDocument: (document, serialized) => {
-    set({ document, serialized, recentSeeds: [document.seed, ...get().recentSeeds.filter(seed => seed !== document.seed)].slice(0, 16) });
+    set({
+      document,
+      serialized,
+      recentSeeds: [document.seed, ...get().recentSeeds.filter((seed) => seed !== document.seed)].slice(0, 16),
+    });
     schedulePersist();
   },
   saveCurrent: () => {
     const { document, serialized, saved } = get();
     if (!document) return;
-    set({ saved: [serialized, ...saved.filter(value => { try { return JSON.parse(value).id !== document.id; } catch { return false; } })].slice(0, 24) });
+    set({
+      saved: [
+        serialized,
+        ...saved.filter((value) => {
+          try {
+            return JSON.parse(value).id !== document.id;
+          } catch {
+            return false;
+          }
+        }),
+      ].slice(0, 24),
+    });
     schedulePersist();
   },
 }));

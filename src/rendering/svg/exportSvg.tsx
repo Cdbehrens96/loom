@@ -1,32 +1,42 @@
 import type { QuiltDocument } from '../../domain/types';
-import { lineToColorRuns } from '../palette';
+import { inks, QUILT_SIZE } from '../../domain/format';
 
-function escapeXml(value: string): string { return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-
-export const SVG_CELL_METRICS = { cellWidth: 9, lineHeight: 18, fontSize: 15, ascent: 14, descent: 4, framePaddingX: 12, framePaddingY: 12 } as const;
-
-/** The text baseline is explicitly placed inside each cell box: top and bottom margins are both framePaddingY. */
-export function documentToSvg(document: QuiltDocument, monochrome = false): string {
-  const metrics = SVG_CELL_METRICS;
-  const contentWidth = document.text.width * metrics.cellWidth;
-  const contentHeight = document.text.height * metrics.lineHeight;
-  const width = contentWidth + metrics.framePaddingX * 2;
-  const height = contentHeight + metrics.framePaddingY * 2;
-  const baseline = metrics.framePaddingY + metrics.ascent;
-  const rows = document.text.lines.map((line, rowIndex) => {
-    const runs = monochrome ? [{ text: line, color: document.palette.foreground }] : lineToColorRuns(line, document.palette);
-    let offset = 0;
-    const rendered = runs.map((run) => {
-      const x = metrics.framePaddingX + offset * metrics.cellWidth;
-      const runLength = [...run.text].length;
-      const runWidth = runLength * metrics.cellWidth;
-      offset += runLength;
-      if (!runLength) return '';
-      return `<text x="${x}" y="${baseline + rowIndex * metrics.lineHeight}" textLength="${runWidth}" lengthAdjust="spacingAndGlyphs" fill="${escapeXml(run.color)}">${escapeXml(run.text)}</text>`;
-    }).join('');
-    return rendered;
-  }).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${escapeXml(document.palette.background)}"/><g xml:space="preserve" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="${metrics.fontSize}px" font-variant-ligatures="none" letter-spacing="0">${rows}</g></svg>`;
+function escapeXml(value: string) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-export function documentToText(document: QuiltDocument): string { return document.text.lines.join('\n'); }
+export const SVG_CELL_METRICS = {
+  cellWidth: 9,
+  lineHeight: 18,
+  fontSize: 15,
+  ascent: 14,
+  framePaddingX: 12,
+  framePaddingY: 12,
+} as const;
+export const fontFamily = 'Menlo, Consolas, DejaVu Sans Mono, monospace';
+
+export function plate({ text }: QuiltDocument) {
+  const m = SVG_CELL_METRICS;
+  const cols = Math.max(text.width, QUILT_SIZE.canvasWidth);
+  const rows = Math.max(text.height, QUILT_SIZE.canvasHeight);
+  const width = cols * m.cellWidth + 2 * m.framePaddingX;
+  const height = rows * m.lineHeight + 2 * m.framePaddingY;
+  // Center older, smaller documents without stretching their characters.
+  const x = m.framePaddingX + ((cols - text.width) * m.cellWidth) / 2;
+  const y = m.framePaddingY + ((rows - text.height) * m.lineHeight) / 2 + m.ascent;
+  const positions = Array.from({ length: text.width }, (_, i) => x + i * m.cellWidth).join(' ');
+  return { width, height, viewBox: `0 0 ${width} ${height}`, positions, baseline: (i: number) => y + i * m.lineHeight };
+}
+
+export function documentToSvg(document: QuiltDocument, inverted = false): string {
+  const { width, height, viewBox, positions, baseline } = plate(document);
+  const { background, foreground } = inks(inverted);
+  const rows = document.text.lines
+    .map((line, i) => `<text x="${positions}" y="${baseline(i)}" style="white-space:pre">${escapeXml(line)}</text>`)
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${background}"/><g xml:space="preserve" style="white-space:pre;font-variant-ligatures:none" fill="${foreground}" font-family="${fontFamily}" font-size="${SVG_CELL_METRICS.fontSize}px">${rows}</g></svg>`;
+}
+
+export function documentToText(document: QuiltDocument): string {
+  return document.text.lines.join('\n');
+}

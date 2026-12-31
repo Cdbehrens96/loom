@@ -64,10 +64,10 @@ export function buildGlyphEcology(seed: Seed, semantic: SemanticField, school: V
   });
   const primaryGlyphs = species.flatMap((entry) => entry.candidateGlyphs).slice(0, paletteSize);
   const transitionGlyphs = ['→', '↔', '↺', '≈', '╳'].slice(0, Math.max(3, Math.min(6, Math.ceil(paletteSize / 2))));
-  const colors = random.shuffle(['#d9c7a1', '#b6c9b2', '#d08168', '#7594a8', '#e1a94f', '#8b7ea8', '#e7e1d5', '#3a3938']);
+  const colors = ['#ffffff'];
   return {
     materials: GLYPH_MATERIALS,
     species,
-    palette: { background: '#11100f', foreground: colors[0], accent: colors[1], muted: colors[5], void: '#11100f', colors, primaryGlyphs, transitionGlyphs },
+    palette: { background: '#000000', foreground: colors[0], accent: colors[0], muted: colors[0], void: '#000000', colors, mode: 'monochrome', primaryGlyphs, transitionGlyphs },
   };
 }

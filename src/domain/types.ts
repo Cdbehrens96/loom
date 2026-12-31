@@ -291,7 +291,7 @@ export type ArtDirection = {
   controls: GenerationControls;
   paletteMood: string;
   readingPath: string;
-  symbient: { name: string; kaomoji: string; philosophy: string; ecology: string };
+  symbient: { kaomoji: string; name?: string; philosophy?: string; ecology?: string };
 };
 
 export type QuiltPalette = {

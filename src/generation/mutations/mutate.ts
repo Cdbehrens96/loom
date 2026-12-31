@@ -5,7 +5,6 @@ import { sanitizeGlyph } from '../../domain/glyphWidth';
 import { deriveSeed, SeededRandom, stableId } from '../../utils/seededRandom';
 import { generateQuilt } from '../generate';
 import { evaluateQuality } from '../../quality/critic';
-import { buildPresentationPalette } from '../../rendering/palette';
 
 export type MutationRequest = { operation: MutationOperation; seed: string; selectedNodeId?: string; otherDocument?: QuiltDocument };
 const TOPOLOGIES = ['classic-grid', 'mosaic', 'dominant-field', 'nested', 'broken-grid', 'columnar', 'horizontal-score', 'atlas', 'palimpsest'] as const;
@@ -113,7 +112,6 @@ export function applyMutation(source: QuiltDocument, request: MutationRequest): 
   }
   const next = mutateText(source, request);
   if (request.operation === 'change-dialect') next.text.glyphDialect = `${next.text.glyphDialect} / altered echo`;
-  if (request.operation === 'mutate-palette' || request.operation === 'crossbreed') { if (next.proceduralComposition) next.palette = buildPresentationPalette(deriveSeed(request.seed, 'palette'), next.palette, next.proceduralComposition.dna.genome); }
   return appendMutation(next, request);
 }
 

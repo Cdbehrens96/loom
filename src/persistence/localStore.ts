@@ -1,11 +1,11 @@
-import type { GenerationRecord, QuiltDocument } from '../domain/types';
-import { deserializeDocument, serializeDocument } from '../domain/serialization';
+import type { GenerationRecord } from "../domain/types";
 
 const STORAGE_KEY = 'loom:workspace:v2';
 const LEGACY_STORAGE_KEY = 'quilt-studio:workspace:v2';
 
 export type PersistedWorkspace = {
   activeDocument: string;
+  inverted?: boolean;
   favorites: string[];
   saved: string[];
   history: GenerationRecord[];
@@ -31,6 +31,3 @@ export function persistWorkspace(workspace: PersistedWorkspace): boolean {
   try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace)); return true; }
   catch { return false; }
 }
-
-export function encodeDocuments(documents: QuiltDocument[]): string[] { return documents.map(serializeDocument); }
-export function decodeDocuments(values: string[]): QuiltDocument[] { return values.flatMap((value) => { try { return [deserializeDocument(value)]; } catch { return []; } }); }

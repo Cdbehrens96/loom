@@ -112,7 +112,7 @@ export function buildCompositionDNA(seed: Seed, semantic: SemanticField, art: Ar
     complexityBudget,
     surpriseBudget,
     legacyPanelExpression: topologyMode === 'topology-guided' ? random.pick(['structural', 'subordinate', 'exposed'] as const) : random.pick(['subordinate', 'disabled', 'exposed'] as const),
-    palette: { mode: random.bool(0.35) ? 'monochrome' : 'density', size: random.int(2, 8), hue: random.range(0, 360), span: random.range(18, 100), chroma: random.range(0.08, 0.65), lightness: random.range(0.38, 0.72), direction: random.pick(['lightness', 'chroma', 'inverted'] as const) },
+    palette: { mode: 'monochrome', size: 1, hue: 0, span: 0, chroma: 0, lightness: 1, direction: 'lightness' },
   };
   const structureGlyphs = primary === 'organic' || primary === 'botanical' ? ['/', '\\', '(', ')', '~', '|'] : primary === 'signal' || primary === 'computational' ? ['+', '-', '=', '|', '[', ']', '#'] : ['/', '\\', '|', '_', '-', '=', '[', ']', '#'];
   return {

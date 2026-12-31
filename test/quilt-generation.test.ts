@@ -85,11 +85,11 @@ describe('text-native Quilt generation', () => {
     expect(prompt).toContain(document.metadata.subject);
     expect(prompt).toContain(document.topology.name);
     expect(prompt).toContain(document.text.lines[0]);
-    expect(prompt).toContain('Quilt may break the grid, but it may never break text.');
+    expect(prompt).toContain('120 single-cell characters');
     expect(prompt).toContain('plain-text file named');
-    expect(prompt).toContain('RICHNESS AND ANTI-SPARSITY CONTRACT');
+    expect(prompt).toContain('No labels');
     expect(prompt).toContain('Do not return an explanation');
-    expect(prompt).toContain('FILE_CREATION_UNAVAILABLE');
+    expect(prompt).toContain('fenced text block');
     expect(prompt).toBe(quiltDocumentToPrompt(document));
   });
 

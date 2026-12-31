@@ -3,14 +3,15 @@ import { randomRecipe } from '../src/generation/randomRecipe';
 import { generateQuilt } from '../src/generation/generate';
 import { validateQuiltDocument } from '../src/domain/serialization';
 import { PRESETS } from '../src/generation/presets';
-import { paletteContrast } from '../src/rendering/palette';
+import { QUILT_SIZE } from '../src/domain/format';
 
 describe('one-press recipes', () => {
-  it('samples every generation control, reproducibly, across coherent valid diverse recipes', () => {
+  it('samples variable controls, reproducibly, across coherent valid diverse recipes', () => {
     const recipes = Array.from({ length: 160 }, (_, i) => randomRecipe(`recipe-${i}`));
     expect(randomRecipe('same')).toEqual(randomRecipe('same'));
     for (const key of Object.keys(PRESETS[0].controls)) {
       expect(recipes.every(recipe => key in recipe.controls!)).toBe(true);
+      if (['canvasWidth', 'canvasHeight', 'emojiMode', 'titleFrequency', 'wordlessMode'].includes(key)) continue;
       expect(new Set(recipes.map(recipe => recipe.controls![key as keyof typeof recipe.controls])).size).toBeGreaterThan(1);
     }
     const documents = recipes.map(generateQuilt);
@@ -20,7 +21,8 @@ describe('one-press recipes', () => {
       expect(document.text.lines.every(line => [...line].length === document.text.width)).toBe(true);
       expect(document.artDirection.controls.wordlessMode ? document.artDirection.controls.titleFrequency === 0 : true).toBe(true);
       expect(document.quality.dimensions?.technical).toBeGreaterThanOrEqual(90);
-      expect(document.palette.colors.every(color => paletteContrast(color, document.palette.background) >= 4.5)).toBe(true);
+      expect(document.artDirection.controls).toMatchObject({ ...QUILT_SIZE, emojiMode: false, titleFrequency: 0 });
+      expect(document.palette).toMatchObject({ colors: ['#ffffff'], background: '#000000', mode: 'monochrome' });
     }
     expect(new Set(recipes.map(recipe => recipe.presetId)).size).toBe(16);
     expect(new Set(recipes.map(recipe => recipe.topologyFamily)).size).toBe(9);

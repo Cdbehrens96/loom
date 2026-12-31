@@ -15,9 +15,3 @@ export function ensureTextFilename(filename: string, fallback = 'quilt-llm-outpu
   if (!safe) return fallback;
   return /\.txt$/i.test(safe) ? safe : `${safe.replace(/\.[^.]+$/, '')}.txt`;
 }
-import type { QuiltDocument } from '../domain/types';
-
-export function documentToTextArtifact(document: QuiltDocument): string {
-  const manifest = document.generationManifest ?? { schemaVersion: '1.0', generatorVersion: 'unknown', documentId: document.id, seed: document.seed, subject: document.metadata.subject, provenance: document.metadata.createdBy, resolvedControls: document.artDirection.controls, structuralSignature: document.proceduralComposition?.signature, quality: document.quality };
-  return `${document.text.lines.join('\n')}\n\n\n\n-- LOOM / GENERATION MANIFEST --\n${JSON.stringify(manifest, null, 2)}`;
-}

@@ -13,7 +13,7 @@ export type StructuralFingerprint = {
 
 function bucket(value: number): number { return Math.max(0, Math.min(9, Math.round(value * 9))); }
 
-export function structuralFingerprint(document: QuiltDocument): StructuralFingerprint {
+export function structuralFingerprint(document: Pick<QuiltDocument, 'text' | 'proceduralComposition'>): StructuralFingerprint {
   const text = document.text;
   const coarseWidth = 8; const coarseHeight = 6;
   const coarse = Array.from({ length: coarseHeight }, (_, row) => Array.from({ length: coarseWidth }, (_, column) => {

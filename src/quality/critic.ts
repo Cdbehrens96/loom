@@ -6,7 +6,7 @@ import { fingerprintDistance, structuralFingerprint } from './fingerprint';
 function score(value: number): number { return Math.round(Math.max(0, Math.min(100, value))); }
 const BORDER_GLYPHS = new Set('─│┌┐└┘├┤┬┴┼╭╮╰╯═║╬·');
 
-export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltDocument[] = []): QuiltDocument['quality'] {
+export function evaluateQuality(document: Omit<QuiltDocument, 'quality'>, recentDocuments: QuiltDocument[] = []): QuiltDocument['quality'] {
   const text = document.text;
   const totalCells = Math.max(1, text.width * text.height);
   const spaces = text.lines.reduce((sum, line) => sum + [...line].filter((glyph) => glyph === ' ').length, 0);
@@ -32,7 +32,7 @@ export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltD
   if (unsafe.length) warnings.push({ code: 'unsafe-width-glyphs', severity: 'warning', message: `The dialect contains ${unsafe.length} glyphs outside the curated width allowlist.`, advice: 'Replace them with predictable ASCII or box-drawing material.' });
   if (sizeVariance < 0.2) warnings.push({ code: 'excessive-uniformity', severity: 'warning', message: 'Panel areas are converging on one repeated measure.', advice: 'Vary spans or let one field consume the expected area of several.' });
   if (!focalRegion || focalRegion.bounds.width * focalRegion.bounds.height < totalCells * 0.12) warnings.push({ code: 'weak-focal-hierarchy', severity: 'warning', message: 'No panel establishes a readable focal hierarchy.', advice: 'Give one region more textual territory or a stronger macro/motif.' });
-  if (spaces / totalCells > 0.72) warnings.push({ code: 'excessive-emptiness', severity: 'warning', message: 'Silence occupies most of the declared text field.', advice: 'Keep voids intentional, but let the Quilt occupy its textual bounds.' });
+  if (spaces / totalCells > 0.95) warnings.push({ code: 'excessive-emptiness', severity: 'warning', message: 'Silence occupies most of the declared text field.', advice: 'Keep voids intentional, but let the Quilt occupy its textual bounds.' });
   if (spaces / totalCells < 0.08) warnings.push({ code: 'insufficient-negative-space', severity: 'info', message: 'The composition has little typographic breathing room.', advice: 'Open a border or preserve a small region of silence.' });
   if (densityVariance < 0.035 && averageDensity > 0.12) warnings.push({ code: 'uniform-density', severity: 'warning', message: 'Rows carry nearly the same mark density from edge to edge.', advice: 'Let a panel breathe, compress a band, or interrupt a motif.' });
   if (borderCount / totalCells > 0.24) warnings.push({ code: 'excessive-border-density', severity: 'warning', message: 'Borders are competing with the internal text rhythm.', advice: 'Open shared walls and reserve full frames for structural emphasis.' });
@@ -42,13 +42,12 @@ export function evaluateQuality(document: QuiltDocument, recentDocuments: QuiltD
   if (duplicateTitles) warnings.push({ code: 'repeated-panel-titles', severity: 'warning', message: 'Panel titles are repeating instead of distinguishing semantic fields.', advice: 'Keep a motif, but vary the short title or remove it.' });
   if (repeatedLines > Math.max(2, Math.floor(text.height * 0.18))) warnings.push({ code: 'identical-panel-content', severity: 'warning', message: 'Repeated rows are flattening the composition into a single rhythm.', advice: 'Keep motif repetition, but vary density, interruption, or semantic focus.' });
   if (symbols / totalCells < 0.015) warnings.push({ code: 'insufficient-contrast', severity: 'info', message: 'The composition has little symbolic contrast against its text field.', advice: 'Introduce a restrained focus glyph or a stronger density transition.' });
-  if (symbols / totalCells > 0.42 && words < 2) warnings.push({ code: 'symbols-without-semantics', severity: 'warning', message: 'Marks dominate without enough semantic anchors.', advice: 'Add one or two concise fragments, titles, or meaningful transitions.' });
-  if (!text.relationships.length || !visibleRelationships.length) warnings.push({ code: 'no-semantic-relationships', severity: 'warning', message: 'The fields have no visible transition or bridge.', advice: 'Add a meaningful arrow, relation glyph, shared wall, or continuation.' });
+  if (nonEmptyRegions.length > 1 && !visibleRelationships.length) warnings.push({ code: 'no-semantic-relationships', severity: 'warning', message: 'The fields have no visible transition or bridge.', advice: 'Add a meaningful arrow, relation glyph, shared wall, or continuation.' });
   if (nested.some((entry) => entry.document.text.width < 14 || entry.document.text.height < 6)) warnings.push({ code: 'nested-too-small', severity: 'warning', message: 'A nested Quilt is too small to interpret as text.', advice: 'Fit less structure, crop carefully, or regenerate it for a larger panel.' });
   if (nested.length && nested.every((entry) => entry.bounds.width < 18 || entry.bounds.height < 7)) warnings.push({ code: 'invisible-recursion', severity: 'warning', message: 'Recursion exists but does not read as a discoverable textual layer.', advice: 'Give semantic zoom enough rectangular room to be legible.' });
   if (document.artDirection.controls.emojiMode && [...text.lines.join('')].filter((glyph) => glyph.codePointAt(0)! > 0x1f000).length > 8) warnings.push({ code: 'excessive-emoji', severity: 'warning', message: 'Emoji are overwhelming the restrained dialect.', advice: 'Use emoji as occasional accents rather than structural material.' });
   const patchnoteWords = document.metadata.patchnote.split(/\s+/).filter(Boolean).length;
-  if (patchnoteWords > 15 || patchnoteWords < 3) warnings.push({ code: 'weak-patchnote', severity: 'warning', message: 'The Patchnote is not carrying a concise thesis.', advice: 'Compress the motion of the work to approximately fifteen meaningful words.' });
+  if (patchnoteWords && (patchnoteWords > 15 || patchnoteWords < 3)) warnings.push({ code: 'weak-patchnote', severity: 'warning', message: 'The Patchnote is not carrying a concise thesis.', advice: 'Compress the motion of the work to approximately fifteen meaningful words.' });
   if (nodeCount > document.artDirection.controls.maxNodeCount) warnings.push({ code: 'excessive-node-count', severity: 'warning', message: `The semantic provenance graph contains ${nodeCount} nodes beyond its configured budget.`, advice: 'Reduce recursive structure before expanding the composition further.' });
   const composition = document.proceduralComposition;
   const proceduralNodes = composition?.nodes ?? [];

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateQuilt } from '../src/generation/generate';
 import { fingerprintDistance, structuralFingerprint } from '../src/quality/fingerprint';
-import { documentToTextArtifact } from '../src/export/textArtifact';
-import { documentToSvg, SVG_CELL_METRICS } from '../src/rendering/svg/exportSvg';
+import { documentToText, documentToSvg, SVG_CELL_METRICS } from '../src/rendering/svg/exportSvg';
 
 describe('program-space diversity and presentation contracts', () => {
   it('produces a deterministic gallery with materially different programs', () => {
@@ -13,12 +12,13 @@ describe('program-space diversity and presentation contracts', () => {
     expect(fingerprintDistance(fingerprints[0], fingerprints[1])).toBeGreaterThan(0.05);
   });
 
-  it('keeps palette changes presentation-only and exports a separated manifest', () => {
+  it('keeps inversion presentation-only and separates artwork from JSON metadata', () => {
     const document = generateQuilt({ subject: 'rain moving through an archive', seed: 'palette-contract-01', presetId: 'dense' });
     const lines = [...document.text.lines];
-    expect(document.palette.colors.length).toBeGreaterThanOrEqual(1);
-    expect(document.palette.colors.length).toBeLessThanOrEqual(8);
-    expect(documentToTextArtifact(document)).toContain('-- LOOM / GENERATION MANIFEST --');
+    expect(documentToSvg(document)).toContain('fill="#000000"/><g');
+    expect(documentToSvg(document, true)).toContain('fill="#ffffff"/><g');
+    expect(documentToText(document)).toEqual(lines.join('\n'));
+    expect(document.generationManifest?.resolvedControls).toEqual(document.artDirection.controls);
     expect(document.text.lines).toEqual(lines);
   });
 
@@ -28,7 +28,7 @@ describe('program-space diversity and presentation contracts', () => {
     const width = document.text.width * SVG_CELL_METRICS.cellWidth + SVG_CELL_METRICS.framePaddingX * 2;
     const height = document.text.height * SVG_CELL_METRICS.lineHeight + SVG_CELL_METRICS.framePaddingY * 2;
     expect(svg).toContain(`viewBox="0 0 ${width} ${height}"`);
-    expect(svg).toContain(`x="${SVG_CELL_METRICS.framePaddingX}"`);
+    expect(svg).toContain(`x="${SVG_CELL_METRICS.framePaddingX} `);
     expect(svg).toContain(`y="${SVG_CELL_METRICS.framePaddingY + SVG_CELL_METRICS.ascent}"`);
   });
 });
