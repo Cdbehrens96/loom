@@ -1,10 +1,9 @@
+import { panelSize, type PanelCount, type DrawingMode } from '../domain/drawing';
+import type { PrintStyle } from '../domain/printStyle';
 import { isSafeGlyph } from '../domain/glyphWidth';
-import { QUILT_SIZE } from '../domain/format';
 import { inscriptions } from '../domain/symbiotica';
 import { extractTextArtifact } from '../export/textArtifact';
 import { SeededRandom } from '../utils/seededRandom';
-
-const { canvasWidth: width, canvasHeight: height } = QUILT_SIZE;
 
 // A stray label or letter-shaped mark shouldn't shift the rest of the print.
 function cleanMarks(art: string) {
@@ -22,7 +21,8 @@ function cleanMarks(art: string) {
 
 /** Preserve relative spacing. Center the result and only shorten runs of identical
  * rows when needed. Reject overflow instead of clipping unique content. */
-export function fitDrawing(raw: string, seed: string, wordless: boolean): string[] {
+export function fitDrawing(raw: string, seed: string, wordless: boolean, count: PanelCount = 1): string[] {
+  const { width, height } = panelSize(count);
   const rows = cleanMarks(extractTextArtifact(raw))
     .replaceAll('\t', '    ')
     .split('\n')
@@ -37,7 +37,7 @@ export function fitDrawing(raw: string, seed: string, wordless: boolean): string
     if (lines[i] === lines[i - 1]) lines.splice(i, 1);
   }
   const span = Math.max(...lines.map((line) => [...line].length));
-  if (span > width || lines.length > height) throw new Error('Drawing exceeds 120 × 60.');
+  if (span > width || lines.length > height) throw new Error(`Drawing exceeds ${width} × ${height}.`);
   if (
     lines.some((line) => /^ *```/.test(line) || /\p{L}/u.test(line)) ||
     lines.some((line) => [...line].some((c) => !isSafeGlyph(c)))
@@ -53,9 +53,10 @@ export function fitDrawing(raw: string, seed: string, wordless: boolean): string
 }
 
 export function inscribe(matrix: string[], seed: string, wordless: boolean) {
-  if (!wordless && !matrix[height - 1].trim()) {
+  if (!wordless && !matrix[matrix.length - 1].trim()) {
+    const width = matrix[0].length;
     const word = new SeededRandom(seed).pick(inscriptions);
-    matrix[height - 1] = (' '.repeat(Math.floor((width - word.length) / 2)) + word).padEnd(width);
+    matrix[matrix.length - 1] = (' '.repeat(Math.floor((width - word.length) / 2)) + word).padEnd(width);
   }
   return matrix;
 }
@@ -64,12 +65,21 @@ export async function requestDrawing(
   seed: string,
   prompt: string,
   model: string,
-  layered: boolean,
+  mode: DrawingMode | 'scene',
+  count: PanelCount,
+  style?: PrintStyle,
 ): Promise<string> {
+  const layered = mode !== 'direct';
   const response = await fetch('/api/loom', {
     method: 'POST',
     body: prompt,
-    headers: { 'X-Loom-Seed': seed, 'X-Loom-Model': model, 'X-Loom-Mode': layered ? 'layers' : 'direct' },
+    headers: {
+      'X-Loom-Seed': seed,
+      'X-Loom-Model': model,
+      'X-Loom-Mode': mode,
+      'X-Loom-Panel': String(count),
+      ...(layered && style ? { 'X-Loom-Style': style } : {}),
+    },
   });
   const data = await response.json().catch(() => null);
   if (!data) throw new Error('OpenAI unavailable.');

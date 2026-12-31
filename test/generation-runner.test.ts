@@ -42,3 +42,17 @@ describe('generation interruption and recovery', () => {
     failed.generate(input); expect(fail).toHaveBeenCalledTimes(5);
   });
 });
+
+it('keeps panel checkpoints separate from completed work and ignores late checkpoints', () => {
+  const { runner, workers, complete, fail } = setup();
+  const checkpoint = vi.fn();
+  runner.generate(input, undefined, checkpoint);
+  const panels = { serialized: 'panels' };
+  respond(workers[0], { checkpoint: panels });
+  expect(checkpoint).toHaveBeenCalledWith(panels);
+  expect(complete).not.toHaveBeenCalled();
+  respond(workers[0], { error: 'Scene stopped' });
+  expect(fail).toHaveBeenCalledWith('Scene stopped');
+  respond(workers[0], { checkpoint: { serialized: 'stale' } });
+  expect(checkpoint).toHaveBeenCalledOnce();
+});

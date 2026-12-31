@@ -1,14 +1,24 @@
 import { deserializeDocument } from '../domain/serialization';
-import { requestDrawing } from './modelDrawing';
-import { generateQuilt, modelQuilt } from './generate';
+import { drawPanels } from './panels';
+import { localQuilt } from './variation';
+import { generateQuilt } from './generate';
 import type { GenerationRequest } from './GenerationRunner';
 
 async function run(input: GenerationRequest) {
   if ('serialized' in input) return deserializeDocument(input.serialized);
-  if ('openai' in input) {
-    const drawing = await requestDrawing(input.seed, input.prompt, input.model, input.layered);
-    return modelQuilt(input.seed, input.prompt, drawing, input.model, input.wordless, input.layered);
-  }
+  if ('openai' in input)
+    return drawPanels(
+      input,
+      undefined,
+      (progress) => self.postMessage({ progress }),
+      (document) => self.postMessage({ checkpoint: { document, serialized: JSON.stringify(document) } }),
+    );
+  if ('recipe' in input)
+    return localQuilt(
+      input.recipe,
+      input.style,
+      input.reference ? deserializeDocument(input.reference) : undefined,
+    );
   return generateQuilt(input);
 }
 

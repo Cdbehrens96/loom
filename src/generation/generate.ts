@@ -1,3 +1,4 @@
+import { printStyleForSeed, type PrintStyle } from '../domain/printStyle';
 import type {
   CompositionPlan,
   GenerateInput,
@@ -100,19 +101,39 @@ export function modelQuilt(
   model: string,
   wordless: boolean,
   layered = false,
+  style?: PrintStyle,
 ) {
   const lines = layered
     ? inscribe(renderLayers(drawing, seed).lines, seed, wordless)
     : fitDrawing(drawing, seed, wordless);
+  return composedQuilt(seed, subject, lines, wordless, {
+    id: model,
+    iterations: layered ? 2 : 1,
+    operationPlan: layered ? drawing : undefined,
+    style: layered ? (style ?? printStyleForSeed(seed)) : undefined,
+  });
+}
+
+type ModelRecord = NonNullable<QuiltDocument['generationManifest']>['model'];
+
+export function composedQuilt(
+  seed: string,
+  subject: string,
+  lines: string[],
+  wordless: boolean,
+  model?: ModelRecord,
+  referenceId?: string,
+  localStyle?: PrintStyle,
+) {
   return compose(
     { seed, subject, controls: { ...QUILT_SIZE, recursionDepth: 0, wordlessMode: wordless } },
-    { lines, model, program: layered ? drawing : undefined },
+    { lines, model, referenceId, localStyle },
   );
 }
 
 function compose(
   input: GenerateInput,
-  generated?: { lines: string[]; model: string; program?: string },
+  generated?: { lines: string[]; model?: ModelRecord; referenceId?: string; localStyle?: PrintStyle },
 ): QuiltDocument {
   const preset = getPreset(input.presetId);
   const resolvedControls = resolveControls(preset, input.controls);
@@ -182,11 +203,15 @@ function compose(
   const topology = legacyTopologyFromText(textTopology);
   const compositionPlan = compositionFromTopology(topology);
   const metadata: QuiltMetadata = {
-    title: generated ? input.subject : titleFor(input.subject, input.seed),
+    title: generated?.model ? input.subject : titleFor(input.subject, input.seed),
     subject: input.subject.trim() || 'Untitled',
     patchnote: generated ? '' : patchnoteFor(semantic),
     dialect: artDirection.dialect,
-    createdBy: generated ? 'model-extreme' : (input.createdBy ?? 'local-generator'),
+    createdBy: generated?.referenceId
+      ? 'mutation'
+      : generated?.model
+        ? 'model-extreme'
+        : (input.createdBy ?? 'local-generator'),
     taxonomy: composition?.nodes.some((node) => node.kind === 'subscene')
       ? 'recursive-quilt'
       : 'classic-quilt',
@@ -228,7 +253,13 @@ function compose(
     id: stableId(input.seed, 'generation', 0),
     seed: input.seed,
     subject: metadata.subject,
-    presetId: generated ? 'openai' : preset.id,
+    presetId: generated?.referenceId
+      ? 'variation'
+      : generated?.model
+        ? 'openai'
+        : generated?.localStyle
+          ? 'local-print'
+          : preset.id,
     stageSeeds: generated
       ? { drawing: input.seed }
       : {
@@ -268,7 +299,15 @@ function compose(
   const document: QuiltDocument = { ...base, quality: evaluateQuality(base) };
   document.generationManifest = {
     schemaVersion: '1.0',
-    generatorVersion: generated?.program ? 'loom-layers-1' : generated ? 'loom-freeform-1' : 'loom-panels-4',
+    generatorVersion: generated?.localStyle
+      ? 'loom-local-print-1'
+      : generated?.referenceId
+        ? 'loom-variation-2'
+        : generated?.model?.operationPlan
+          ? 'loom-layers-2'
+          : generated
+            ? 'loom-freeform-1'
+            : 'loom-panels-4',
     documentId: document.id,
     seed: document.seed,
     subject: document.metadata.subject,
@@ -276,11 +315,9 @@ function compose(
     resolvedControls: controls,
     genome: composition?.dna.genome,
     structuralSignature: composition?.signature,
-    model: generated && {
-      id: generated.model,
-      iterations: generated.program ? 2 : 1,
-      operationPlan: generated.program,
-    },
+    referenceId: generated?.referenceId,
+    localStyle: generated?.localStyle,
+    model: generated?.model,
     quality: document.quality,
   };
   return document;

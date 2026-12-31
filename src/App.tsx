@@ -1,21 +1,34 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button, Dialog, Panel, TextField } from '@sheol/ui';
 import { flushWorkspace, useQuiltStore } from './state/useQuiltStore';
-import { GenerationRunner } from './generation/GenerationRunner';
+import { GenerationRunner, type PanelCheckpoint } from './generation/GenerationRunner';
+import {
+  isPrintStyle,
+  localStyleDeck,
+  printStyles,
+  type LocalStyle,
+  type PrintStyle,
+} from './domain/printStyle';
 import { randomRecipe } from './generation/randomRecipe';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
 import { documentToSvg, documentToText } from './rendering/svg/exportSvg';
+import { documentToPng } from './export/png';
 import { quiltDocumentToPrompt } from './export/quiltPrompt';
 import { ensureTextFilename, extractTextArtifact } from './export/textArtifact';
 
-const modelNames: Record<string, string> = {
-  'gpt-6-luna': 'GPT-6 Luna',
-  'gpt-5.4-mini': 'GPT-5.4 mini',
-  'gpt-5.4': 'GPT-5.4',
-};
+import {
+  drawingModels,
+  estimate,
+  isMultiPanel,
+  panelSize,
+  type DrawingMode,
+  type PanelCount,
+} from './domain/drawing';
 
-function download(filename: string, content: string, mime: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+function download(filename: string, content: string | Blob, mime?: string): void {
+  const url = URL.createObjectURL(
+    typeof content === 'string' ? new Blob([content], { type: mime }) : content,
+  );
   const anchor = window.document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
@@ -30,12 +43,34 @@ export default function App() {
   const actionSequence = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const llmInput = useRef<HTMLTextAreaElement>(null);
-  const [prompt, setPrompt] = useState('');
+  const [prompts, setPrompts] = useState(['', '', '', '']);
+  const [count, setCount] = useState<PanelCount>(1);
+  const [combine, setCombine] = useState(false);
+  const unified = count > 1 && combine;
+  const [pendingPanels, setPendingPanels] = useState<PanelCheckpoint>();
+  const reusable = pendingPanels?.document ?? active;
+  const panelModel = reusable?.generationManifest?.model;
+  const currentPrompts = panelModel?.prompts;
+  const canReuse =
+    Array.isArray(currentPrompts) &&
+    isMultiPanel(currentPrompts.length) &&
+    currentPrompts.every((p) => typeof p === 'string' && p.trim() && p.length <= 240) &&
+    !panelModel?.unified &&
+    reusable?.text.width === panelSize(1).width &&
+    reusable.text.height === panelSize(1).height;
+  const [reference, setReference] = useState('');
+  const [mode, setMode] = useState<DrawingMode>('motifs');
+  const subjects = prompts.slice(0, count).map((p) => p.trim());
+  const ready = subjects.every(Boolean);
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState('');
   const [openai, setOpenai] = useState(false);
-  const [layersEnabled, setLayersEnabled] = useState(true);
-  const layered = openai && model === 'gpt-6-luna' && layersEnabled;
+  const [style, setStyle] = useState<PrintStyle>();
+  const [localStyle, setLocalStyle] = useState<LocalStyle>();
+  const deck = useRef<PrintStyle[]>([]);
+  const layered = openai && mode !== 'direct';
+  const calls = count * (layered ? 2 : 1) + Number(unified);
+  const selected = drawingModels.find((m) => m.id === model);
   useEffect(() => {
     if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
     const controller = new AbortController();
@@ -47,8 +82,9 @@ export default function App() {
           data.models.length &&
           data.models.every((m: unknown) => typeof m === 'string')
         ) {
-          setModels(data.models);
-          setModel(data.models[0]);
+          const available = drawingModels.map((m) => m.id).filter((id) => data.models.includes(id));
+          setModels(available);
+          setModel(available[0] ?? '');
         }
       })
       .catch(() => {
@@ -57,6 +93,7 @@ export default function App() {
     return () => controller.abort();
   }, []);
   const [busy, setBusy] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [showLlmSaver, setShowLlmSaver] = useState(false);
@@ -83,11 +120,14 @@ export default function App() {
     [state.saved, state.favorites],
   );
 
+  const source = collection.find((entry) => entry.id === reference);
+
   useEffect(() => {
     const instance = new GenerationRunner(
       () => new Worker(new URL('./generation/generation.worker.ts', import.meta.url), { type: 'module' }),
       (result) => {
         useQuiltStore.getState().acceptDocument(result.document, result.serialized);
+        setPendingPanels(undefined);
         setBusy(false);
         setError('');
         setFeedback('');
@@ -112,24 +152,41 @@ export default function App() {
     };
   }, []);
 
-  function generate() {
-    if (openai && (busy || !prompt.trim())) return;
+  function generate(reuse = false) {
+    if (openai && (busy || (reuse ? !canReuse : !ready))) return;
     actionSequence.current++;
     setError('');
     setBusy(true);
-    setFeedback(layered ? 'Drawing layers…' : openai ? 'Drawing…' : 'Generating…');
+    setFeedback(
+      reuse
+        ? 'Unifying scene…'
+        : openai
+          ? count === 1
+            ? 'Drawing…'
+            : `Drawing ${count} panels…`
+          : 'Generating…',
+    );
     const recipe = randomRecipe();
+    if (!openai && !localStyle && !deck.current.length)
+      deck.current = localStyleDeck(recipe.seed, active?.generationManifest?.localStyle);
+    const retryStyle =
+      reuse && pendingPanels && isPrintStyle(panelModel?.style) ? panelModel.style : undefined;
     runner.current?.generate(
       openai
         ? {
             openai: true,
             model,
-            layered,
-            prompt: prompt.trim(),
+            mode,
+            style: layered || unified || reuse ? (style ?? retryStyle) : undefined,
+            prompts: reuse && canReuse ? currentPrompts : subjects,
+            unified: reuse || unified,
+            currentPanels: reuse ? reusable?.text.lines : undefined,
             seed: recipe.seed,
             wordless: !!recipe.controls?.wordlessMode,
           }
-        : recipe,
+        : { recipe, reference: source?.value, style: localStyle ?? deck.current.shift()! },
+      setFeedback,
+      setPendingPanels,
     );
   }
   function cancel() {
@@ -166,9 +223,13 @@ export default function App() {
     }
     event.target.value = '';
   }
-  function exportFile(kind: 'text' | 'prompt' | 'json' | 'svg') {
+  async function exportFile(kind: 'text' | 'prompt' | 'json' | 'svg' | 'png') {
     if (!active) return;
     try {
+      if (kind === 'png') {
+        setExportingPng(true);
+        download(`${active.id}.png`, await documentToPng(active, state.inverted));
+      }
       if (kind === 'text') download(`${active.id}.txt`, documentToText(active), 'text/plain;charset=utf-8');
       if (kind === 'prompt')
         download(`${active.id}.prompt.txt`, quiltDocumentToPrompt(active), 'text/plain;charset=utf-8');
@@ -178,7 +239,10 @@ export default function App() {
       setError('');
       setFeedback('Downloaded.');
     } catch {
+      setFeedback('');
       setError('Export failed.');
+    } finally {
+      if (kind === 'png') setExportingPng(false);
     }
   }
   async function copyText() {
@@ -212,6 +276,7 @@ export default function App() {
           <h1>Loom</h1>
           {active && (
             <span>
+              {active.generationManifest?.localStyle && active.generationManifest.localStyle + ' · '}
               {active.text.width} × {active.text.height}
             </span>
           )}
@@ -236,7 +301,52 @@ export default function App() {
               </label>
             </fieldset>
           )}
-          {openai && (
+          {!openai && collection.length > 0 && (
+            <div className="sh-field">
+              <label className="sh-label" htmlFor="reference">
+                Reference
+              </label>
+              <select
+                className="sh-select"
+                id="reference"
+                disabled={busy}
+                value={source?.id ?? ''}
+                onChange={(e) => setReference(e.target.value)}
+              >
+                <option value="">None</option>
+                {collection.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.id.slice(-5)} · {entry.title.slice(0, 60)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {!openai && (
+            <div className="sh-field">
+              <label className="sh-label" htmlFor="local-composition">
+                Composition
+              </label>
+              <select
+                id="local-composition"
+                className="sh-select"
+                value={localStyle ?? ''}
+                disabled={busy}
+                onChange={({ target }) =>
+                  setLocalStyle(
+                    target.value === 'Original' || isPrintStyle(target.value) ? target.value : undefined,
+                  )
+                }
+              >
+                <option value="">Varied</option>
+                <option>Original</option>
+                {printStyles.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {openai && selected && (
             <>
               <div className="sh-field">
                 <label className="sh-label" htmlFor="model">
@@ -249,41 +359,136 @@ export default function App() {
                   disabled={busy}
                   onChange={(e) => setModel(e.target.value)}
                 >
-                  {models.map((id) => (
-                    <option key={id} value={id}>
-                      {modelNames[id] ?? id}
-                    </option>
-                  ))}
+                  {drawingModels
+                    .filter((m) => models.includes(m.id))
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} · {m.input / drawingModels[0].input}×
+                      </option>
+                    ))}
                 </select>
               </div>
-              {model === 'gpt-6-luna' && (
-                <label className="layer-option">
+              <div className="sh-field">
+                <label className="sh-label" htmlFor="method">
+                  Method
+                </label>
+                <select
+                  className="sh-select"
+                  id="method"
+                  value={mode}
+                  disabled={busy}
+                  onChange={(e) => setMode(e.target.value as DrawingMode)}
+                >
+                  <option value="motifs">Details first · 2 passes</option>
+                  <option value="layers">Layered · 2 passes</option>
+                  <option value="direct">Direct · 1 pass</option>
+                </select>
+              </div>
+              <div className="pair">
+                <div className="sh-field">
+                  <label className="sh-label" htmlFor="panels">
+                    Panels
+                  </label>
+                  <select
+                    className="sh-select"
+                    id="panels"
+                    value={count}
+                    disabled={busy}
+                    onChange={(e) => setCount(Number(e.target.value) as PanelCount)}
+                  >
+                    <option value="1">1</option>
+                    <option value="2">2 · side by side</option>
+                    <option value="3">3 · triptych</option>
+                    <option value="4">4 · grid</option>
+                  </select>
+                </div>
+                {(layered || unified) && (
+                  <div className="sh-field">
+                    <label className="sh-label" htmlFor="composition">
+                      Composition
+                    </label>
+                    <select
+                      id="composition"
+                      className="sh-select"
+                      value={style ?? ''}
+                      disabled={busy}
+                      onChange={({ target }) =>
+                        setStyle(isPrintStyle(target.value) ? target.value : undefined)
+                      }
+                    >
+                      <option value="">Varied</option>
+                      {printStyles.map((name) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+              {count > 1 && (
+                <label className="scene-option">
                   <input
                     type="checkbox"
                     className="sh-switch"
-                    checked={layersEnabled}
+                    checked={combine}
                     disabled={busy}
-                    onChange={(event) => setLayersEnabled(event.target.checked)}
+                    onChange={(e) => setCombine(e.target.checked)}
                   />
-                  Layered · 2 passes
+                  Unified scene · +1 call
                 </label>
               )}
-              <TextField
-                label="Prompt"
-                name="prompt"
-                required
-                maxLength={240}
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-              />
+              {subjects.map((_, i) => (
+                <TextField
+                  key={i}
+                  label={
+                    count === 1
+                      ? 'Prompt'
+                      : unified
+                        ? `Prompt ${i + 1}`
+                        : count === 3
+                          ? ['Left', 'Center', 'Right'][i]
+                          : count === 2
+                            ? ['Left', 'Right'][i]
+                            : ['Top left', 'Top right', 'Bottom left', 'Bottom right'][i]
+                  }
+                  name={'prompt' + i}
+                  required
+                  maxLength={240}
+                  disabled={busy}
+                  value={prompts[i]}
+                  onChange={(e) => setPrompts(prompts.map((p, j) => (j === i ? e.target.value : p)))}
+                />
+              ))}
+              <div className="cost" aria-live="polite">
+                <span>
+                  {calls} {calls === 1 ? 'call' : 'calls'}
+                </span>
+                <span>Est. {estimate(selected, mode, count, unified)} / quilt</span>
+              </div>
             </>
           )}
           <div className="primary">
-            <Button type="submit" size="lg" disabled={openai && (busy || !prompt.trim())}>
+            <Button type="submit" size="lg" disabled={openai && (busy || !ready)}>
               <strong>Generate quilt</strong>
               <span aria-hidden="true">↗</span>
             </Button>
           </div>
+          {pendingPanels && !busy && (
+            <Button type="button" size="sm" onClick={() => restore(pendingPanels.serialized)}>
+              Open panels
+            </Button>
+          )}
+          {openai && selected && canReuse && !busy && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={() => generate(true)}
+              title="Send the completed panels and their original prompts to the selected model"
+            >
+              {pendingPanels ? 'Retry scene' : 'Unify current panels'} · 1 call · ~
+              {estimate(selected, mode, 0, true)}
+            </Button>
+          )}
         </form>
         <div className="pair">
           <Button aria-pressed={state.inverted} onClick={state.invert}>
@@ -307,12 +512,15 @@ export default function App() {
         </div>
         <Panel className="files">
           <h2>Export</h2>
-          <div className="formats">
-            <Button disabled={!active} onClick={() => exportFile('text')}>
-              TXT
+          <div className="pair">
+            <Button disabled={!active || exportingPng} onClick={() => exportFile('png')}>
+              PNG
             </Button>
             <Button disabled={!active} onClick={() => exportFile('svg')}>
               SVG
+            </Button>
+            <Button disabled={!active} onClick={() => exportFile('text')}>
+              TXT
             </Button>
             <Button disabled={!active} onClick={() => exportFile('json')}>
               JSON

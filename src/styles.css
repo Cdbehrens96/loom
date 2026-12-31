@@ -24,7 +24,7 @@ body, h1, h2 { margin: 0; }
 }
 .text-surface { display: block; width: 100%; height: 100%; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-.actions, .generator, .primary, .saved, .files, .pair, .formats, .bridge-fields {
+.actions, .generator, .primary, .saved, .files, .pair, .bridge-fields {
   display: grid;
   gap: var(--sheol-space);
 }
@@ -41,7 +41,6 @@ h2, .actions header span { font: 13px monospace; text-transform: uppercase; }
 .primary strong { font-size: 17px; }
 .primary span { font-size: 21px; }
 .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.formats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .messages {
   min-height: 36px;
   font-size: 14px;
@@ -70,5 +69,13 @@ textarea { font: 14px monospace; resize: vertical; border: var(--sheol-line); pa
   .files { padding: 8px; gap: 8px; }
 }
 .source { display: flex; justify-content: space-between; margin: 0; padding: 0; border: 0; }
-.source label, .layer-option { display: flex; align-items: center; gap: var(--sheol-space); min-height: 42px; font-size: 14px; cursor: pointer; }
+.source label, .scene-option { display: flex; align-items: center; gap: var(--sheol-space); min-height: 42px; font-size: 14px; cursor: pointer; }
 .source input { margin: 0; width: 18px; height: 18px; accent-color: var(--sheol-black); }
+
+.actions, .generator { grid-template-columns: minmax(0, 1fr); }
+.generator .sh-field, .generator select, .saved { min-width: 0; max-width: 100%; }
+.generator select { width: 100%; min-height: 36px; font-size: 14px; }
+.cost { display:flex; justify-content:space-between; padding: 4px 0; font: 13px monospace; }
+@media (min-width: 761px) {
+  .artboard { position: sticky; top: 16px; }
+}

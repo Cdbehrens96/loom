@@ -2,9 +2,9 @@
 
 **Generate quilt** creates a 120 × 60 character grid locally. Sparse designs
 leave space on the same square. **Invert** swaps black and white in the
-preview and SVG without changing the artwork.
+preview, PNG and SVG without changing the artwork.
 
-Copy or TXT gives the exact rows. SVG exports a 1104 × 1104 image. JSON keeps
+Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image. JSON keeps
 the full document and recipe. Earlier saved quilts and favorites remain
 available. New quilts are usually wordless. About 1% have a short
 [Symbiotica inscription](docs/text-native-quilt.md).
@@ -19,21 +19,57 @@ Run `npm run dev` or `npm run preview` on localhost with `OPENAI_SECRET_KEY`
 or `OPENAI_API_KEY` in the ignored `.env` file. The existing project ID is
 optional. Restart after changes.
 
-Choose **OpenAI**, select GPT-6 Luna, GPT-5.4 mini or GPT-5.4, enter a phrase
-and press **Generate quilt**. Luna is preselected unless you set `OPENAI_MODEL`.
-Switching between **Local** and **OpenAI** preserves the prompt and costs nothing.
-With Luna, **Layered · 2 passes** starts on. Luna writes a text drawing
-program, then reviews the printed rows and adds finishing marks or keeps
-the draft. Turn the switch off for the original single-pass drawing.
-Both modes produce the same 120 × 60 text format.
+Choose **OpenAI**. GPT-6 Luna is the default paid model. The selector
+orders general-purpose GPT-6 models by standard token rates and shows
+the multiplier relative to Luna. The total is an estimate in US dollars
+based on typical token counts. Actual usage varies with the drawing,
+reasoning and cache writes. See [API pricing](https://developers.openai.com/api/docs/pricing).
 
-Each OpenAI submission sends the phrase, drawing instructions and a seed
-to the paid Responses API. Only the layered mode sends the current draft
-back for review. Saved work and images stay local. The two passes allow
-4,000 and 1,700 output tokens respectively. Direct drawing allows 3,600
-tokens for Luna or 2,300 for other models. There are no automatic retries.
-Cancellation can still incur costs for work already done. Saved JSON includes
-the prompt and, for layered prints, the drawing instructions Luna returned.
+Choose 1–4 panels and fill each prompt. Two or three panels run left to right.
+Four form a 2 × 2 grid. Every panel uses the same model and method.
+**Varied** chooses one composition style for the entire quilt.
+
+- **Details first** starts with custom ASCII motifs, then composes them.
+- **Layered** draws a program, then reviews its rendered rows.
+- **Direct** draws the text in one pass.
+
+Turn on **Unified scene** to spend one extra call on a single full-canvas
+drawing. The selected model receives all the prompts and rendered panel rows
+together. Leave the switch off for separate panels. To combine an existing
+multi-panel print, open its saved quilt or JSON and choose **Unify current
+panels** under OpenAI. This sends its original prompts and visible panel rows
+for just one call at the currently selected model's rate.
+
+If the final call fails or you cancel it, **Open panels** recovers the finished
+panels for free. **Retry scene** sends those same panels and original prompts
+for one paid call on the selected model. Nothing retries automatically.
+Open and save the panels before reloading or starting another quilt.
+
+Each panel costs one or two API calls. No automatic retries. Cancellation
+can still incur costs for work already done. Apart from the optional scene call, each panel request shares only its own
+prompt, generation instructions and draft or motifs with the provider.
+JSON retains the prompts and any compiled drawing programs.
+
+## Local variations
+
+Choose **Local** and a **Composition**. **Varied** shuffles through the six
+styles once per cycle. Pick a style to keep exploring it with fresh seeds.
+The current style appears beside the dimensions and in the exported JSON.
+
+| Style | Composition |
+| --- | --- |
+| Offset | An off-centre subject with a counterweight or trailing silhouettes |
+| Monument | A central figure or mirrored pair on a stepped base |
+| Woodcut | A carved field of light, shadow and hatching |
+| Sequence | A motif changing across a row or grid |
+| Perspective | A receding procession or a view through nested openings |
+| Quiet | A small isolated figure, sometimes reflected in water |
+
+Choose **Reference** after **Save quilt** to draw from a saved print.
+The six styles can focus on one or more intact groups separated by whitespace.
+With **None**, each generation starts from a new procedural quilt.
+**Original** keeps the previous generator, including the gentler rearrangement
+of whole groups when a reference is selected. Saved originals stay unchanged.
 
 The default local generator and static builds work without an API key.
 Static hosts have no API route. LLM tools allow manual prompt and response

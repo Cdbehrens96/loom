@@ -1,6 +1,6 @@
 # Loom architecture
 
-The visible artwork is `document.text.lines`. The procedural graph describes the composition and the semantic tree records provenance. Both are stored in JSON. Only the rows reach the preview, SVG and plain text.
+The visible artwork is `document.text.lines`. The procedural graph describes the composition and the semantic tree records provenance. Both are stored in JSON. Only the rows reach the preview, SVG, PNG and plain text.
 
 ## Generation and recovery
 
@@ -12,7 +12,7 @@ The Zustand store loads the existing v2 workspace, including saved quilts and fa
 
 ## Presentation
 
-The React preview and SVG export share cell metrics, column positions, baselines and monochrome inks. Each SVG text element preserves whitespace explicitly. Inversion is a workspace preference. A saved quilt's original palette stays in JSON for compatibility.
+The React preview and SVG export share cell metrics, column positions, baselines and monochrome inks. Each SVG text element preserves whitespace explicitly. PNG export rasterizes the SVG locally at its intrinsic dimensions, including the opaque background. Inversion is a workspace preference. A saved quilt's original palette stays in JSON for compatibility.
 
 Sheol CSS loads once in `main.tsx`. The action column uses its public components. The optional LLM tools download a prompt and accept pasted responses.
 
@@ -38,13 +38,76 @@ deadline is 90 seconds for direct drawing or 150 seconds total for layered drawi
 the provider request when the connection closes.
 
 
-## Layered Luna drawings
+## Panels and local variations
 
-Only Luna accepts `X-Loom-Mode: layers`. The first request produces an ordered
+The worker schedules prompts in pairs. Each panel has a distinct seed and
+a deadline of 90 seconds for Direct or 150 seconds for either two-pass method.
+The worker only publishes a complete quilt. It assembles one 120 × 60 plate,
+two 59 × 60 plates, three 38 × 60 plates or four 59 × 29 plates, with two
+blank cells at each seam and one outer column on either side of a triptych.
+
+For a unified scene the worker waits for every panel. It sends only the ordered
+prompts and right-trimmed rows to the local scene endpoint, which checks the
+panel dimensions, count, glyphs and prompt lengths before the extra call.
+The selected model gets up to 8,192 output tokens and 150 seconds to compose a new
+full-size program. No panel boundaries constrain that program. A separate
+Unify current panels action splits an existing print using the same cell
+origins and skips all panel generation. Both paths save the final program
+and the original prompts. A failed or cancelled scene preserves the prior
+completed artwork. Before the final call the worker sends a serialized
+separate quilt to the app as an in-memory checkpoint. Opening this quilt
+is local. Retrying uses the original panel rows and prompts for one new
+scene request. Neither action runs automatically. Incomplete model responses
+are rejected before rendering. The server records the stop reason and token
+counts without logging the prompts or drawings.
+
+
+The model list and standard-rate estimates are in `src/domain/drawing.ts`.
+Direct allows 3,600 output tokens, Details first allows 2,300 then 3,600
+and Layered allows 4,000 then 1,700 per panel. Estimates use sample token
+budgets, independent of those output limits.
+
+The local Composition control is independent of the paid style selector.
+Varied draws from a shuffled deck and passes the concrete style to the worker.
+The six styles in `localPrint.ts` compose a new 120 × 60 plate using the
+entire source or groups separated by empty gutters. Smaller impressions
+combine marks within each destination cell at the same font size. The
+source is a saved quilt or a newly generated local quilt. The worker records
+the resolved local style and optional reference ID in the generation manifest.
+
+Original with a reference deserializes a saved copy in the worker. It aligns
+the source at native cell scale and splits only at uninterrupted empty
+gutters. Whole groups can trade places, shift or reflect within their allotted
+space. A shared pattern re-inks fills across the print. The worker measures
+clearance from existing marks and flood-fills from the edges to protect
+enclosed spaces. Background strokes or one complete local motif must fit
+within the remaining ink budget and clear the reference. If filtering leaves
+no usable marks the worker uses a fresh local drawing. The manifest records
+the source ID and variation version. No reference is included in an OpenAI request.
+
+## Drawing programs
+
+In Details first mode the server extracts labeled ASCII pieces, measures
+them and passes the new pieces and their dimensions into layout. It expands
+numbered placements into bounded stamps. No saved artwork enters the prompt.
+Program modes support quadratic and cubic curves and elliptical motif repeats.
+
+
+In Layered mode the first request produces an ordered
 text program. The local server checks and renders it before making a second
-request with the original subject and 60 right-trimmed rows. Luna can answer
-`KEEP` or add a finishing layer. Checking the draft before the second request
+request with the original subject, right-trimmed rows and numbered commands.
+Layer titles are omitted. The model can keep the print, drop up to four commands
+or propose up to four corrective strokes. Invalid edits revert to the draft.
+The local check rejects edits affecting more than 35% of the original mark
+count (minimum allowance of 32 cells) or adding over 15% plus 12 marks.
+An interrupted or failed request leaves the previous completed document intact.
+Checking the draft before the second request
 avoids spending on unusable input. Both calls share a deadline and abort signal.
+
+The optional `X-Loom-Style` selects a composition from the shared list in
+`src/domain/printStyle.ts`. Without a selection, the seed chooses one. The
+effective style is recorded in the manifest. The server supplies the art
+direction without visual examples.
 
 The server and browser worker share the same bounded interpreter in
 `src/generation/layers.ts`. It writes single-cell marks directly to the grid.
@@ -54,6 +117,12 @@ Filled polygons and ellipses can use repeating tiles, with commas transparent
 and @ cutting through to black. A stamp places literal rows with transparent
 spaces. Semicolons split rows. Repeats translate one command, and scatter uses
 the document seed. Canvas edges clip off-page marks without recentring the print.
+
+The second version of the interpreter adds centered seals, growing tiers,
+tapered bands, waves, mirrored strokes, named textures and horizontal
+displacement. A cut layer clears earlier ink within two columns and one row
+of its marks. Strokes within that same layer remain intact. Split moves
+both the ink and the layer mask. Repetitions and reflections cannot nest.
 
 There is no execution of model code. Inputs are limited to 24,000 code units,
 200 lines, 16 layers, 800 expanded commands, 32 copies per repeat and bounded

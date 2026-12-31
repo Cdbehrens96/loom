@@ -1,3 +1,5 @@
+import type { LocalStyle } from './printStyle';
+
 export type Seed = string;
 
 export type VisualSchool =
@@ -540,7 +542,9 @@ export type GenerationManifest = {
   genome?: CompositionGenome;
   structuralSignature?: string;
   quality?: QuiltDocument['quality'];
-  model?: { id: string; iterations: number; operationPlan?: unknown; baseSignature?: string };
+  referenceId?: string;
+  localStyle?: LocalStyle;
+  model?: { id: string; iterations: number; unified?: boolean; prompts?: string[]; mode?: string; style?: string; operationPlan?: unknown; baseSignature?: string };
 };
 
 export type QuiltDocument = {
