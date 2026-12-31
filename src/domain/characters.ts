@@ -2,9 +2,16 @@ import { SAFE_GLYPHS } from './glyphWidth';
 import { inscriptionGlyphs } from './symbiotica';
 import { SeededRandom } from '../utils/seededRandom';
 
+/** The first default pool. Quilts that still have it move on to the current one. */
+export const EARLIER_DEFAULT =
+  '█▀▄▌▐─│┌┐└┘├┤┬┴┼╭╮╰╯═║╔╗╚╝╬╨╥╳╠╣╦╩╱╲→←↑↓↔↕↗↘↙↖≈≠≡∴∵∆∑⊕⊗⇌⌁∿✦✧※⟡⎔∞↺↻⠂⠄⠆⠒⠲';
+
 /** The pool that new quilts draw from. */
 export const DEFAULT_CHARACTERS =
-  '█▀▄▌▐─│┌┐└┘├┤┬┴┼╭╮╰╯═║╔╗╚╝╬╨╥╳╠╣╦╩╱╲→←↑↓↔↕↗↘↙↖≈≠≡∴∵∆∑⊕⊗⇌⌁∿✦✧※⟡⎔∞↺↻⠂⠄⠆⠒⠲';
+  EARLIER_DEFAULT +
+  '&%$#@<>+=*/^' +
+  '±×÷√∛∜∝∫∬∭∮∂∇∏∐∈∉∋∅∩∪⊂⊃⊄⊆⊇∀∃¬∧∨⊻⊢⊣⊤⊥≤≥≪≫≅≃≐∠∡∟∥∦⊖⊘⊙⊚∘⋆⇒⇔⇐⇑⇓↦‰°′″' +
+  'βγδζηθλμξπρστφχψωΓΔΘΛΞΠΣΦΨΩℏℓℵℕℝℤℚℂÅ⌬⏣☉☿♀♁♂♃♄♅♆♇⚛☢☣⚗';
 
 // Inscriptions are words, so they stay out of the editable set.
 const editable = (glyph: string) => glyph !== ' ' && SAFE_GLYPHS.has(glyph) && !inscriptionGlyphs.includes(glyph);
@@ -18,6 +25,11 @@ const inks: [string, number][] = [
   ['░═║┼╳╔╗╚╝╨╥', 0.3],
   ['╠╣╦╩∑✧⟡⎔※⊕⊗', 0.4],
   ['╬✦', 0.45],
+  ['°′″∘⋆¬', 0.1],
+  ['∠∟∡∥∦⊢⊣⊤⊥∧∨∩∪⊂⊃∝±×÷√≐≃ℓ', 0.22],
+  ['∫∮∂∇∈∉∋∅∀∃⊄⊆⊇≤≥≪≫≅↦⇒⇐⇑⇓βγδζηθλμξπρστφχψω', 0.29],
+  ['∛∜∬∭∏∐⊻⇔⊖⊘⊙⊚ΓΔΘΛΞΠΣΦΨΩℏÅ⌬⏣☉☿♀♁♂♃♄♅♆♇', 0.36],
+  ['‰ℵℕℝℤℚℂ⚛☢☣⚗', 0.48],
   ['▒▀▄▌▐', 0.55],
   ['▓', 0.8],
   ['█', 1],
@@ -54,6 +66,8 @@ export type SymbolChoice = {
   symbolCount?: number;
   /** Shuffles which symbols are used, and for what. Omit to match similar marks. */
   symbolSeed?: string;
+  /** Percentage of the characters to keep. Omit for all of them. */
+  inkDensity?: number;
 };
 
 /** The symbols in use. Raising the count keeps the earlier ones and adds to them. */
@@ -110,6 +124,14 @@ export function applyCharacters(
   for (const [glyph, pool] of pools) if (!pool.length) pool.push(nearest(glyph, allowed));
 
   return deal(lines, pools, new SeededRandom(seed + '|characters'));
+}
+
+/** Remove characters at random. Lower densities remove more from the same picture. */
+export function thin(lines: string[], density: number, seed: string): string[] {
+  const random = new SeededRandom(seed + '|density');
+  return lines.map((line) =>
+    [...line].map((glyph) => (random.next() * 100 < density ? glyph : ' ')).join(''),
+  );
 }
 
 /** Give each kind of mark the next symbol in shuffled order. Commoner marks share out any extras. */

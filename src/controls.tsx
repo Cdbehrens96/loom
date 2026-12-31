@@ -50,6 +50,7 @@ export function Slider({
   value,
   display,
   disabled,
+  random,
   onChange,
 }: {
   id: string;
@@ -60,14 +61,27 @@ export function Slider({
   value: number;
   display: string;
   disabled?: boolean;
+  /** Whether a new quilt picks a fresh value. */
+  random?: { checked: boolean; onChange: (checked: boolean) => void };
   onChange: (value: number) => void;
 }) {
   return (
     <div className="sh-field">
       <div className="range-label">
-        <label className="sh-label" htmlFor={id}>
-          {label}
-        </label>
+        <span className="range-name">
+          {random && (
+            <input
+              type="checkbox"
+              checked={random.checked}
+              aria-label={`Randomize ${label.toLowerCase()} for each new quilt`}
+              title="Randomize for each new quilt"
+              onChange={({ target }) => random.onChange(target.checked)}
+            />
+          )}
+          <label className="sh-label" htmlFor={id}>
+            {label}
+          </label>
+        </span>
         <output htmlFor={id}>{display}</output>
       </div>
       <input

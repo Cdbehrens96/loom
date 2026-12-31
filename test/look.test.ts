@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_LOOK, LOOK_RANGES, noiseField, parseLook } from '../src/domain/look';
+import {
+  DEFAULT_LOOK,
+  LOOK_RANGES,
+  noiseField,
+  parseLook,
+  parseRandomized,
+  randomLook,
+  type Look,
+} from '../src/domain/look';
+import { SeededRandom } from '../src/utils/seededRandom';
 import { randomRecipe } from '../src/generation/randomRecipe';
 import { localQuilt } from '../src/generation/variation';
 import { documentToSvg, plate, SVG_CELL_METRICS } from '../src/rendering/svg/exportSvg';
@@ -82,4 +91,24 @@ it('repairs stored settings', () => {
     width: LOOK_RANGES.width.max,
     height: LOOK_RANGES.height.min,
   });
+});
+
+it('randomizes only the settings that are switched on, within their ranges', () => {
+  const all = parseRandomized(undefined);
+  expect(Object.values(all).every(Boolean)).toBe(true);
+  const seen = new Map<string, Set<number>>();
+  for (let i = 0; i < 400; i++) {
+    const look = randomLook(DEFAULT_LOOK, all, new SeededRandom('r' + i));
+    expect(parseLook(look)).toEqual(look);
+    for (const [key, value] of Object.entries(look)) seen.set(key, (seen.get(key) ?? new Set()).add(value));
+  }
+  for (const values of seen.values()) expect(values.size).toBeGreaterThan(15);
+  const current: Look = { ...DEFAULT_LOOK, width: 7, noiseStrength: 3 };
+  const kept = randomLook(
+    current,
+    { ...parseRandomized({ width: false, noiseStrength: false }) },
+    new SeededRandom('kept'),
+  );
+  expect(kept).toMatchObject({ width: 7, noiseStrength: 3 });
+  expect(kept.height).not.toBe(current.height);
 });

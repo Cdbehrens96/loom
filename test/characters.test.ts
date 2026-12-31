@@ -4,6 +4,7 @@ import {
   chosenSymbols,
   DEFAULT_CHARACTERS,
   parseCharacters,
+  thin,
   usedCharacters,
 } from '../src/domain/characters';
 import { SAFE_GLYPHS } from '../src/domain/glyphWidth';
@@ -94,4 +95,26 @@ it('randomizes symbols reproducibly without moving a mark', () => {
   expect(shape(a.text.lines)).toBe(shape(plain.text.lines));
   expect(localQuilt({ ...recipe, symbolSeed: 'a' }, 'Offset')).toEqual(a);
   expect(validateQuiltDocument(b)).toEqual({ valid: true, errors: [] });
+});
+
+it('removes characters progressively as density falls', () => {
+  const lines = Array(50).fill('█'.repeat(100));
+  const ink = (rows: string[]) => rows.join('').replaceAll(' ', '').length;
+  expect(thin(lines, 100, 's')).toEqual(lines);
+  expect(ink(thin(lines, 0, 's'))).toBe(0);
+  expect(ink(thin(lines, 30, 's')) / 5000).toBeCloseTo(0.3, 1);
+  const half = thin(lines, 50, 's').join(''),
+    less = thin(lines, 20, 's').join('');
+  expect([...less].every((glyph, i) => glyph === ' ' || half[i] !== ' ')).toBe(true);
+});
+
+it('records density with the quilt and stays valid when empty', () => {
+  const recipe = { ...wordless('density'), characters: DEFAULT_CHARACTERS };
+  for (const inkDensity of [0, 40]) {
+    const doc = localQuilt({ ...recipe, inkDensity }, 'Woodcut');
+    expect(validateQuiltDocument(doc)).toEqual({ valid: true, errors: [] });
+    expect(doc.generationManifest?.inkDensity).toBe(inkDensity);
+    expect(localQuilt(wordless('from-thin'), 'Quiet', doc).text.lines.join('').trim()).not.toBe('');
+  }
+  expect(localQuilt({ ...recipe, inkDensity: 100 }, 'Woodcut')).toEqual(localQuilt(recipe, 'Woodcut'));
 });

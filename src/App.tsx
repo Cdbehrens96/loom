@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button, Dialog, TextField } from '@sheol/ui';
 import { Section, Slider } from './controls';
-import { DEFAULT_LOOK, LOOK_RANGES, type Look } from './domain/look';
+import { DEFAULT_LOOK, LOOK_RANGES, randomLook, type Look, type RandomKey } from './domain/look';
 import { flushWorkspace, useQuiltStore } from './state/useQuiltStore';
 import { GenerationRunner, type PanelCheckpoint } from './generation/GenerationRunner';
 import type { QuiltDocument } from './domain/types';
@@ -13,9 +13,9 @@ import {
   type PrintStyle,
 } from './domain/printStyle';
 import { customResolution, quiltSize, RESOLUTION } from './domain/format';
-import { DEFAULT_CHARACTERS, parseCharacters, usedCharacters, type SymbolChoice } from './domain/characters';
+import { DEFAULT_CHARACTERS, EARLIER_DEFAULT, parseCharacters, usedCharacters, type SymbolChoice } from './domain/characters';
 import { randomRecipe } from './generation/randomRecipe';
-import { randomSeed } from './utils/seededRandom';
+import { randomSeed, SeededRandom } from './utils/seededRandom';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
 import { documentToSvg, documentToText } from './rendering/svg/exportSvg';
 import { documentToPng } from './export/png';
@@ -36,13 +36,16 @@ const resolutionOf = (document?: QuiltDocument) =>
 
 /** The symbol controls for a quilt. Quilts from before the pool existed start from the defaults. */
 function symbolsOf(document?: QuiltDocument): SymbolChoice & { characters: string } {
-  const { characters, symbolCount, symbolSeed } = document?.generationManifest ?? {};
+  const { characters, symbolCount, symbolSeed, inkDensity } = document?.generationManifest ?? {};
+  const density =
+    typeof inkDensity === 'number' && inkDensity >= 0 && inkDensity < 100 ? { inkDensity } : undefined;
   const pool = typeof characters === 'string' ? parseCharacters(characters).characters : '';
-  if (!pool) return { characters: DEFAULT_CHARACTERS };
+  if (!pool || pool === EARLIER_DEFAULT) return { characters: DEFAULT_CHARACTERS, ...density };
   return {
     characters: pool,
     symbolCount: Number.isInteger(symbolCount) ? symbolCount : undefined,
     symbolSeed: typeof symbolSeed === 'string' ? symbolSeed : undefined,
+    ...density,
   };
 }
 
@@ -50,6 +53,24 @@ function localStyleOf(document?: QuiltDocument): LocalStyle | undefined {
   const manifest = document?.generationManifest;
   const style = manifest?.model ? undefined : manifest?.localStyle;
   return style === 'Original' || isPrintStyle(style) ? style : undefined;
+}
+
+/** Fresh settings for a new quilt, leaving alone any that are switched off. */
+function randomSettings(seed: string, symbols: SymbolChoice & { characters: string }) {
+  const { look, randomized } = useQuiltStore.getState();
+  const random = new SeededRandom(seed + '|settings');
+  const pool = [...symbols.characters].length;
+  const count = Math.round(pool ** random.range(0.3, 1));
+  const density = Math.round(100 - 70 * random.next() ** 2);
+  return {
+    look: randomLook(look, randomized, random),
+    symbols: {
+      ...symbols,
+      symbolSeed: undefined,
+      ...(randomized.symbolCount && { symbolCount: count < pool ? count : undefined }),
+      ...(randomized.inkDensity && { inkDensity: density }),
+    },
+  };
 }
 
 function download(filename: string, content: string | Blob, mime?: string): void {
@@ -100,6 +121,8 @@ export default function App() {
   const [rejected, setRejected] = useState<string[]>([]);
   const redrawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const redrawing = useRef(false);
+  /** Appears together with the quilt it was made for. */
+  const nextLook = useRef<Look>(undefined);
   const layered = openai && mode !== 'direct';
   const calls = count * (layered ? 2 : 1) + Number(unified);
   const selected = drawingModels.find((m) => m.id === model);
@@ -158,6 +181,8 @@ export default function App() {
     const instance = new GenerationRunner(
       () => new Worker(new URL('./generation/generation.worker.ts', import.meta.url), { type: 'module' }),
       (result) => {
+        if (nextLook.current) useQuiltStore.getState().setLook(nextLook.current);
+        nextLook.current = undefined;
         useQuiltStore.getState().acceptDocument(result.document, result.serialized);
         // Redrawing the current quilt must not discard finished paid panels.
         if (!redrawing.current) setPendingPanels(undefined);
@@ -180,6 +205,7 @@ export default function App() {
         );
       },
       (message) => {
+        nextLook.current = undefined;
         setBusy(false);
         setError(message);
         setFeedback('');
@@ -190,7 +216,10 @@ export default function App() {
     if (!useQuiltStore.getState().document) {
       setBusy(true);
       setFeedback('Generating…');
-      instance.generate({ recipe: { ...randomRecipe(), ...symbolsOf() }, style: 'Original' });
+      const recipe = randomRecipe();
+      const fresh = randomSettings(recipe.seed, symbolsOf());
+      nextLook.current = fresh.look;
+      instance.generate({ recipe: { ...recipe, ...fresh.symbols }, style: 'Original' });
     }
     return () => {
       stopRedraw();
@@ -209,6 +238,7 @@ export default function App() {
     clearTimeout(redrawTimer.current);
     redrawTimer.current = undefined;
     redrawing.current = false;
+    nextLook.current = undefined;
   }
   function changeResolution(value: number) {
     setResolution(value);
@@ -225,12 +255,22 @@ export default function App() {
   }
   function resetCharacters() {
     setRejected([]);
-    const next = symbolsOf();
+    const next = {
+      ...symbols,
+      characters: DEFAULT_CHARACTERS,
+      symbolCount: undefined,
+      symbolSeed: undefined,
+    };
     setSymbols(next);
-    redraw({ symbolCount: undefined, symbolSeed: undefined, ...next }, 0);
+    redraw(next, 0);
   }
   function changeSymbolCount(value: number) {
     const next = { ...symbols, symbolCount: value < poolSize ? value : undefined };
+    setSymbols(next);
+    redraw(next, 100);
+  }
+  function changeDensity(value: number) {
+    const next = { ...symbols, inkDensity: value < 100 ? value : undefined };
     setSymbols(next);
     redraw(next, 100);
   }
@@ -286,6 +326,8 @@ export default function App() {
           : 'Generating…',
     );
     const recipe = randomRecipe();
+    const fresh = randomSettings(recipe.seed, symbols);
+    nextLook.current = fresh.look;
     // Every new quilt changes composition, including after one was picked by hand.
     if (!openai && !deck.current.length) deck.current = localStyleDeck(recipe.seed, localStyle);
     if (!openai && deck.current[0] === localStyle && deck.current.length > 1)
@@ -306,7 +348,7 @@ export default function App() {
             seed: recipe.seed,
             wordless: !!recipe.controls?.wordlessMode,
           }
-        : { recipe: { ...recipe, resolution, ...symbols, symbolSeed: undefined }, reference: source?.value, style: deck.current.shift()! },
+        : { recipe: { ...recipe, resolution, ...fresh.symbols }, reference: source?.value, style: deck.current.shift()! },
       setFeedback,
       setPendingPanels,
     );
@@ -380,11 +422,18 @@ export default function App() {
       setError('Clipboard unavailable. Use TXT.');
     }
   }
+  function randomToggle(key: RandomKey) {
+    return {
+      checked: state.randomized[key],
+      onChange: (checked: boolean) => state.setRandomized({ [key]: checked }),
+    };
+  }
   function look(key: keyof Look, unit = '') {
     const value = state.look[key];
     return {
       ...LOOK_RANGES[key],
       value,
+      random: randomToggle(key),
       display: (unit === 'x' ? value.toFixed(2) : value) + unit,
       onChange: (next: number) => state.setLook({ [key]: next }),
     };
@@ -458,6 +507,7 @@ export default function App() {
           )}
           {!openai && (
             <>
+              <p className="sh-help">Checked sliders change with each new quilt.</p>
               <Section id="layout" title="Layout">
                 {collection.length > 0 && (
                   <div className="sh-field">
@@ -519,7 +569,7 @@ export default function App() {
                   <textarea
                     id="characters"
                     className="characters"
-                    rows={4}
+                    rows={6}
                     value={symbols.characters}
                     disabled={busy}
                     spellCheck={false}
@@ -556,7 +606,19 @@ export default function App() {
                   value={Math.max(1, symbolCount)}
                   display={`${symbolCount} / ${poolSize}`}
                   disabled={busy || poolSize < 2}
+                  random={randomToggle('symbolCount')}
                   onChange={changeSymbolCount}
+                />
+                <Slider
+                  id="density"
+                  label="Density"
+                  min={0}
+                  max={100}
+                  value={symbols.inkDensity ?? 100}
+                  display={`${symbols.inkDensity ?? 100}%`}
+                  disabled={busy}
+                  random={randomToggle('inkDensity')}
+                  onChange={changeDensity}
                 />
                 {active && canRedraw && symbolCount < poolSize && (
                   <span className="sh-help in-use">In use: {usedCharacters(active.text.lines)}</span>
@@ -723,8 +785,8 @@ export default function App() {
           </div>
         </Section>
         <Section id="noise" title="Noise">
-          <Slider id="noise-strength" label="Strength" {...look('noiseStrength', '%')} />
-          <Slider id="noise-scale" label="Scale" {...look('noiseScale', '%')} disabled={!state.look.noiseStrength} />
+          <Slider id="noise-strength" label="Noise strength" {...look('noiseStrength', '%')} />
+          <Slider id="noise-scale" label="Noise scale" {...look('noiseScale', '%')} disabled={!state.look.noiseStrength} />
           <Button onClick={() => resetLook('noiseStrength', 'noiseScale')}>Reset noise</Button>
         </Section>
         <Section id="export" title="Export" initial={false}>

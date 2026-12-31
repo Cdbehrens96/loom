@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { QuiltDocument } from '../domain/types';
-import { DEFAULT_LOOK, parseLook, type Look } from '../domain/look';
+import { DEFAULT_LOOK, parseLook, parseRandomized, type Look, type Randomized } from '../domain/look';
 import { deserializeDocument } from '../domain/serialization';
 import { loadWorkspace, persistWorkspace } from '../persistence/localStore';
 
@@ -19,6 +19,8 @@ type QuiltStore = {
   invert: () => void;
   look: Look;
   setLook: (change: Partial<Look>) => void;
+  randomized: Randomized;
+  setRandomized: (change: Partial<Randomized>) => void;
   saved: string[];
   favorites: string[];
   recentSeeds: string[];
@@ -35,6 +37,7 @@ export function flushWorkspace() {
     activeDocument: state.serialized,
     inverted: state.inverted,
     look: state.look,
+    randomized: state.randomized,
     favorites: state.favorites,
     saved: state.saved,
     recentSeeds: state.recentSeeds,
@@ -57,6 +60,11 @@ export const useQuiltStore = create<QuiltStore>((set, get) => ({
   look: persisted ? parseLook(persisted.look) : DEFAULT_LOOK,
   setLook: (change) => {
     set({ look: { ...get().look, ...change } });
+    schedulePersist();
+  },
+  randomized: parseRandomized(persisted?.randomized),
+  setRandomized: (change) => {
+    set({ randomized: { ...get().randomized, ...change } });
     schedulePersist();
   },
   document: initial,

@@ -15,19 +15,24 @@ chosen resolution. OpenAI quilts are always 120 × 60.
 one, or delete one to remove it. Only characters that fit a single cell are
 supported, so emoji are not. **Number of symbols** sets how many of the pool the
 quilt uses. Each mark becomes the most similar symbol available, so the picture
-keeps its shape. **Randomize symbols** redraws the current quilt with a random
-choice instead. New quilts keep the pool and the number, but go back to similar
+keeps its shape. **Density** removes characters at
+random, down to none at 0%. **Randomize symbols** redraws the current quilt with a random
+choice instead. New quilts keep the pool, but go back to similar
 symbols. **Reset characters** restores the defaults.
 
 **Character style** and **Noise** change how the characters are drawn, not which
 ones. **Scale** resizes each character inside its cell, which sets the space
-between them. **Width** and **Height** stretch it, from 0.25 to 5 times.
+between them. **Width** and **Height** stretch it, from 0.25 to 10 times.
 **Weight** thickens or thins the strokes. **Noise** pushes characters off the
-grid: **Strength** is how far, and **Scale** is the size of the waves. A small
+grid: **Noise strength** is how far, and **Noise scale** is the size of the waves. A small
 scale jitters each character and a large one bends the whole picture. Both are
 percentages of the picture, so the effect holds at any resolution. Like
 **Invert**, these settings apply to every quilt, the PNG and the SVG. They are
 not part of the TXT or JSON.
+
+Every slider with a checkbox gets a new random value whenever a quilt is
+generated. Clear the checkbox to keep a setting where it is. Extreme values are
+possible but less likely.
 
 Every group of controls folds away. Loom remembers which were left open.
 

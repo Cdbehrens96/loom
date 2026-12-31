@@ -538,6 +538,7 @@ export type GenerationManifest = {
   characters?: string;
   symbolCount?: number;
   symbolSeed?: string;
+  inkDensity?: number;
   schemaVersion: '1.0';
   generatorVersion: string;
   documentId: string;
@@ -586,6 +587,8 @@ export type GenerateInput = {
   characters?: string;
   symbolCount?: number;
   symbolSeed?: string;
+  /** Percentage of the finished drawing's characters to keep. */
+  inkDensity?: number;
   depth?: number;
   nodeBudget?: number;
   createdBy?: QuiltMetadata['createdBy'];

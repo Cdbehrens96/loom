@@ -76,7 +76,8 @@ textarea { font: 14px monospace; resize: vertical; border: var(--sheol-line); pa
 @media (min-width: 761px) {
   .artboard { position: sticky; top: 16px; }
 }
-.range-label { display: flex; justify-content: space-between; align-items: baseline; }
+.range-label { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
+.range-label .sh-label { margin: 0; }
 .range-label output { font: 13px monospace; }
 .actions .sh-range { margin: 0; min-height: 28px; cursor: pointer; }
 .actions .sh-range:disabled { cursor: default; }
@@ -86,3 +87,6 @@ textarea { font: 14px monospace; resize: vertical; border: var(--sheol-line); pa
 .in-use { overflow-wrap: anywhere; letter-spacing: 1px; }
 .randomize { width: 100%; margin-top: var(--sheol-space); }
 .section-body { grid-template-columns: minmax(0, 1fr); padding: 2px 0 20px; }
+.range-name { display: flex; align-items: center; gap: 8px; }
+.range-name input { margin: 0; width: 16px; height: 16px; accent-color: var(--sheol-black); cursor: pointer; }
+.generator > p { margin: 0; }

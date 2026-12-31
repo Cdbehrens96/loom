@@ -7,6 +7,7 @@ export type PersistedWorkspace = {
   activeDocument: string;
   inverted?: boolean;
   look?: unknown;
+  randomized?: unknown;
   favorites: string[];
   saved: string[];
   history: GenerationRecord[];

@@ -8,8 +8,10 @@ const RELATION_SAFE = '≈≠≡∴∵∆∑⊕⊗⇌';
 const SIGNAL_SAFE = '⌁∿✦✧※⟡⎔';
 const TIME_SAFE = '…⋯∞↺↻';
 const DOT_SAFE = '´‘’“”·⠂⠄⠆⠒⠲';
+const MATH_SAFE = '±×÷√∛∜∝∫∬∭∮∂∇∏∐∈∉∋∅∩∪⊂⊃⊄⊆⊇∀∃¬∧∨⊻⊢⊣⊤⊥≤≥≪≫≅≃≐∠∡∟∥∦⊖⊘⊙⊚∘⋆⇒⇔⇐⇑⇓↦‰°′″';
+const SCIENCE_SAFE = 'βγδζηθλμξπρστφχψωΓΔΘΛΞΠΣΦΨΩℏℓℵℕℝℤℚℂÅ⌬⏣☉☿♀♁♂♃♄♅♆♇⚛☢☣⚗';
 
-export const SAFE_GLYPHS = new Set([...ASCII_SAFE, ...BOX_SAFE, ...DENSITY_SAFE, ...DIRECTION_SAFE, ...RELATION_SAFE, ...SIGNAL_SAFE, ...TIME_SAFE, ...DOT_SAFE, ...inscriptionGlyphs]);
+export const SAFE_GLYPHS = new Set([...ASCII_SAFE, ...BOX_SAFE, ...DENSITY_SAFE, ...DIRECTION_SAFE, ...RELATION_SAFE, ...SIGNAL_SAFE, ...TIME_SAFE, ...DOT_SAFE, ...MATH_SAFE, ...SCIENCE_SAFE, ...inscriptionGlyphs]);
 export const EMOJI_GLYPHS = new Set(['✿', '☀', '☾', '☁', '☂', '♥', '★', '☯']);
 
 export function isSafeGlyph(value: string, emojiMode = false): boolean {

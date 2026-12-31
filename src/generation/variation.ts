@@ -2,7 +2,7 @@ import type { GenerateInput, QuiltDocument } from '../domain/types';
 import type { LocalStyle } from '../domain/printStyle';
 import { composePrint, fit } from './localPrint';
 import { customResolution, DRAWING_MIN, QUILT_SIZE, quiltSize } from '../domain/format';
-import { applyCharacters, chosenSymbols, parseCharacters, type SymbolChoice } from '../domain/characters';
+import { applyCharacters, chosenSymbols, parseCharacters, thin, type SymbolChoice } from '../domain/characters';
 import { isSafeGlyph } from '../domain/glyphWidth';
 import { inscriptionGlyphs } from '../domain/symbiotica';
 import { evaluateQuality } from '../quality/critic';
@@ -403,7 +403,7 @@ function subjects(rows: Grid, depth = 0): Grid[] {
 
 /** The same recipe, style and reference give the same composition at any resolution. */
 export function localQuilt(
-  { resolution, characters, symbolCount, symbolSeed, ...input }: GenerateInput,
+  { resolution, characters, symbolCount, symbolSeed, inkDensity, ...input }: GenerateInput,
   style: LocalStyle,
   reference?: QuiltDocument,
 ): QuiltDocument {
@@ -417,7 +417,11 @@ export function localQuilt(
       : drawLocal(recipe, style, size, reference);
   if (!standard && doc.generationManifest) doc.generationManifest.resolution = size.canvasWidth;
   const chosen = parseCharacters(characters ?? '').characters;
-  return chosen ? withCharacters(doc, { characters: chosen, symbolCount, symbolSeed }) : doc;
+  const choice: SymbolChoice = {
+    ...(chosen && { characters: chosen, symbolCount, symbolSeed }),
+    ...(inkDensity !== undefined && inkDensity < 100 && { inkDensity: Math.max(0, inkDensity) }),
+  };
+  return Object.keys(choice).length ? withInk(doc, choice) : doc;
 }
 
 // Too coarse for motifs or lettering. Combine the ink of a small drawing instead.
@@ -435,11 +439,15 @@ function reduceLocal(recipe: GenerateInput, style: LocalStyle, width: number, re
   return doc;
 }
 
-function withCharacters(source: QuiltDocument, choice: SymbolChoice): QuiltDocument {
-  const { symbolSeed } = choice;
+function withInk(source: QuiltDocument, choice: SymbolChoice): QuiltDocument {
+  const { symbolSeed, inkDensity } = choice;
   const symbols = chosenSymbols(choice, source.seed);
-  const lines = applyCharacters(source.text.lines, symbols, source.seed, symbolSeed);
-  const id = stableId([source.id, symbols, symbolSeed].filter(Boolean).join('|'), 'quilt');
+  const recast = applyCharacters(source.text.lines, symbols, source.seed, symbolSeed);
+  const lines = inkDensity === undefined ? recast : thin(recast, inkDensity, source.seed);
+  const id = stableId(
+    [source.id, symbols, symbolSeed, inkDensity].filter((part) => part !== undefined && part !== '').join('|'),
+    'quilt',
+  );
   const doc: QuiltDocument = {
     ...source,
     id,
