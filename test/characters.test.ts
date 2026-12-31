@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { applyCharacters, parseCharacters, usedCharacters } from '../src/domain/characters';
+import {
+  applyCharacters,
+  chosenSymbols,
+  DEFAULT_CHARACTERS,
+  parseCharacters,
+  usedCharacters,
+} from '../src/domain/characters';
 import { SAFE_GLYPHS } from '../src/domain/glyphWidth';
 import { printStyles } from '../src/domain/printStyle';
 import { validateQuiltDocument } from '../src/domain/serialization';
@@ -57,4 +63,35 @@ it.each(styles)('keeps the shape of %s and draws only the chosen characters', (s
       const next = localQuilt(wordless('next'), style, doc);
       expect(next.text.lines.join('').trim()).not.toBe('');
     }
+});
+
+it('ships a default pool with no duplicates or unsupported symbols', () => {
+  expect(parseCharacters(DEFAULT_CHARACTERS)).toEqual({ characters: DEFAULT_CHARACTERS, rejected: [] });
+});
+
+it('uses the requested number of symbols, adding to them as the number rises', () => {
+  const choice = { characters: DEFAULT_CHARACTERS, symbolSeed: 'shuffle' };
+  let previous = '';
+  for (const symbolCount of [1, 2, 5, 20, 60, 999]) {
+    const chosen = chosenSymbols({ ...choice, symbolCount }, 'quilt');
+    expect([...chosen].length).toBe(Math.min(symbolCount, [...DEFAULT_CHARACTERS].length));
+    expect(chosen.startsWith(previous)).toBe(true);
+    previous = chosen;
+    const recipe = { ...wordless('count'), ...choice, symbolCount };
+    const used = usedCharacters(localQuilt(recipe, 'Woodcut').text.lines);
+    expect([...used].sort()).toEqual([...chosen].sort());
+  }
+  expect(chosenSymbols({ characters: 'ab' }, 'quilt')).toBe('ab');
+});
+
+it('randomizes symbols reproducibly without moving a mark', () => {
+  const recipe = { ...wordless('random'), characters: DEFAULT_CHARACTERS };
+  const plain = localQuilt(recipe, 'Offset');
+  const a = localQuilt({ ...recipe, symbolSeed: 'a' }, 'Offset');
+  const b = localQuilt({ ...recipe, symbolSeed: 'b' }, 'Offset');
+  expect(new Set([plain, a, b].map((doc) => doc.text.lines.join())).size).toBe(3);
+  expect(new Set([plain, a, b].map((doc) => doc.id)).size).toBe(3);
+  expect(shape(a.text.lines)).toBe(shape(plain.text.lines));
+  expect(localQuilt({ ...recipe, symbolSeed: 'a' }, 'Offset')).toEqual(a);
+  expect(validateQuiltDocument(b)).toEqual({ valid: true, errors: [] });
 });

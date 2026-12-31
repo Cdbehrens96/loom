@@ -11,8 +11,9 @@ import {
   type PrintStyle,
 } from './domain/printStyle';
 import { customResolution, quiltSize, RESOLUTION } from './domain/format';
-import { parseCharacters, usedCharacters } from './domain/characters';
+import { DEFAULT_CHARACTERS, parseCharacters, usedCharacters, type SymbolChoice } from './domain/characters';
 import { randomRecipe } from './generation/randomRecipe';
+import { randomSeed } from './utils/seededRandom';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
 import { documentToSvg, documentToText } from './rendering/svg/exportSvg';
 import { documentToPng } from './export/png';
@@ -31,10 +32,16 @@ import {
 const resolutionOf = (document?: QuiltDocument) =>
   (document && customResolution(document)) ?? RESOLUTION.default;
 
-/** The hand-picked set, or undefined while the quilt uses its natural one. */
-function charactersOf(document?: QuiltDocument) {
-  const chosen = document?.generationManifest?.characters;
-  return typeof chosen === 'string' ? parseCharacters(chosen).characters || undefined : undefined;
+/** The symbol controls for a quilt. Quilts from before the pool existed start from the defaults. */
+function symbolsOf(document?: QuiltDocument): SymbolChoice & { characters: string } {
+  const { characters, symbolCount, symbolSeed } = document?.generationManifest ?? {};
+  const pool = typeof characters === 'string' ? parseCharacters(characters).characters : '';
+  if (!pool) return { characters: DEFAULT_CHARACTERS };
+  return {
+    characters: pool,
+    symbolCount: Number.isInteger(symbolCount) ? symbolCount : undefined,
+    symbolSeed: typeof symbolSeed === 'string' ? symbolSeed : undefined,
+  };
 }
 
 function localStyleOf(document?: QuiltDocument): LocalStyle | undefined {
@@ -87,7 +94,7 @@ export default function App() {
   const [localStyle, setLocalStyle] = useState(() => localStyleOf(active));
   const deck = useRef<PrintStyle[]>([]);
   const [resolution, setResolution] = useState(() => resolutionOf(active));
-  const [characters, setCharacters] = useState(() => charactersOf(active));
+  const [symbols, setSymbols] = useState(() => symbolsOf(active));
   const [rejected, setRejected] = useState<string[]>([]);
   const redrawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const redrawing = useRef(false);
@@ -155,7 +162,7 @@ export default function App() {
         // The controls already hold what a redraw asked for, and may have moved on.
         if (!redrawing.current && !redrawTimer.current) {
           setResolution(resolutionOf(result.document));
-          setCharacters(charactersOf(result.document));
+          setSymbols(symbolsOf(result.document));
           setLocalStyle(localStyleOf(result.document));
           setRejected([]);
         }
@@ -181,7 +188,7 @@ export default function App() {
     if (!useQuiltStore.getState().document) {
       setBusy(true);
       setFeedback('Generating…');
-      instance.generate({ recipe: randomRecipe(), style: 'Original' });
+      instance.generate({ recipe: { ...randomRecipe(), ...symbolsOf() }, style: 'Original' });
     }
     return () => {
       stopRedraw();
@@ -208,15 +215,27 @@ export default function App() {
   function changeCharacters(input: string) {
     const parsed = parseCharacters(input);
     setRejected(parsed.rejected);
-    setCharacters(parsed.characters);
+    const next = { ...symbols, characters: parsed.characters };
+    setSymbols(next);
     // Leave the artwork alone while the field is briefly empty.
-    if (parsed.characters) redraw({ characters: parsed.characters }, 250);
+    if (parsed.characters) redraw(next, 250);
     else clearTimeout(redrawTimer.current);
   }
   function resetCharacters() {
     setRejected([]);
-    setCharacters(undefined);
-    redraw({ characters: undefined }, 0);
+    const next = symbolsOf();
+    setSymbols(next);
+    redraw({ symbolCount: undefined, symbolSeed: undefined, ...next }, 0);
+  }
+  function changeSymbolCount(value: number) {
+    const next = { ...symbols, symbolCount: value < poolSize ? value : undefined };
+    setSymbols(next);
+    redraw(next, 100);
+  }
+  function randomizeSymbols() {
+    const next = { ...symbols, symbolSeed: randomSeed() };
+    setSymbols(next);
+    redraw(next, 0);
   }
   function changeStyle(value: string) {
     if (value !== 'Original' && !isPrintStyle(value)) return;
@@ -225,11 +244,11 @@ export default function App() {
   }
   // Start from what the controls show, since an earlier redraw may still be running.
   function redraw(
-    change: { resolution?: number; characters?: string; style?: LocalStyle },
+    change: SymbolChoice & { resolution?: number; style?: LocalStyle },
     delay: number,
   ) {
     if (!active || !canRedraw || !localStyle) return;
-    const { style, ...options } = { resolution, characters, style: localStyle, ...change };
+    const { style, ...options } = { resolution, ...symbols, style: localStyle, ...change };
     clearTimeout(redrawTimer.current);
     redrawTimer.current = setTimeout(() => {
       redrawTimer.current = undefined;
@@ -244,7 +263,10 @@ export default function App() {
       });
     }, delay);
   }
-  const shownCharacters = characters ?? (active ? usedCharacters(active.text.lines) : '');
+  const poolSize = [...symbols.characters].length;
+  const symbolCount = Math.min(symbols.symbolCount ?? poolSize, poolSize);
+  const defaultSymbols =
+    symbols.characters === DEFAULT_CHARACTERS && symbolCount === poolSize && !symbols.symbolSeed;
 
   function generate(reuse = false) {
     if (openai && (busy || (reuse ? !canReuse : !ready))) return;
@@ -282,7 +304,7 @@ export default function App() {
             seed: recipe.seed,
             wordless: !!recipe.controls?.wordlessMode,
           }
-        : { recipe: { ...recipe, resolution, characters }, reference: source?.value, style: deck.current.shift()! },
+        : { recipe: { ...recipe, resolution, ...symbols, symbolSeed: undefined }, reference: source?.value, style: deck.current.shift()! },
       setFeedback,
       setPendingPanels,
     );
@@ -479,13 +501,13 @@ export default function App() {
                 <label className="sh-label" htmlFor="characters">
                   Characters
                 </label>
-                <output htmlFor="characters">{[...shownCharacters].length}</output>
+                <output htmlFor="characters">{poolSize}</output>
               </div>
               <textarea
                 id="characters"
                 className="characters"
-                rows={3}
-                value={shownCharacters}
+                rows={4}
+                value={symbols.characters}
                 disabled={busy}
                 spellCheck={false}
                 autoCapitalize="off"
@@ -495,7 +517,7 @@ export default function App() {
                 aria-describedby="characters-help"
                 onChange={({ target }) => changeCharacters(target.value)}
                 onBlur={() => {
-                  if (characters === '') resetCharacters();
+                  if (!symbols.characters) resetCharacters();
                 }}
               />
               <div className="characters-foot">
@@ -503,15 +525,49 @@ export default function App() {
                   {rejected.length > 0
                     ? `Not supported: ${rejected.join(' ')}`
                     : active && !canRedraw
-                      ? 'Resolution and characters apply to the next quilt.'
+                      ? 'Changes apply to the next quilt.'
                       : 'Type to add. Delete to remove.'}
                 </span>
-                {characters !== undefined && (
+                {!defaultSymbols && (
                   <Button type="button" size="sm" disabled={busy} onClick={resetCharacters}>
                     Reset characters
                   </Button>
                 )}
               </div>
+            </div>
+          )}
+          {!openai && (
+            <div className="sh-field">
+              <div className="range-label">
+                <label className="sh-label" htmlFor="symbol-count">
+                  Number of symbols
+                </label>
+                <output htmlFor="symbol-count">
+                  {symbolCount} / {poolSize}
+                </output>
+              </div>
+              <input
+                id="symbol-count"
+                className="sh-range"
+                type="range"
+                min={1}
+                max={Math.max(1, poolSize)}
+                value={Math.max(1, symbolCount)}
+                disabled={busy || poolSize < 2}
+                aria-valuetext={`${symbolCount} of ${poolSize} symbols`}
+                onChange={({ target }) => changeSymbolCount(Number(target.value))}
+              />
+              {active && canRedraw && symbolCount < poolSize && (
+                <span className="sh-help in-use">In use: {usedCharacters(active.text.lines)}</span>
+              )}
+              <Button
+                type="button"
+                className="randomize"
+                disabled={busy || !canRedraw || !poolSize}
+                onClick={randomizeSymbols}
+              >
+                Randomize symbols
+              </Button>
             </div>
           )}
           {openai && selected && (

@@ -11,11 +11,13 @@ only room for one or two motifs, so the picture simplifies. Below 40,
 it becomes coarse blocks of tone. New local quilts keep the
 chosen resolution. OpenAI quilts are always 120 × 60.
 
-**Characters** lists every character in the quilt. Type to add one, or delete
-one to remove it. The picture keeps its shape: added characters replace removed
-ones, or share space with similar marks if nothing was removed. The set then
-applies to new local quilts until you choose **Reset characters**. Only
-characters that fit a single cell are supported, so emoji are not.
+**Characters** is the pool of symbols that local quilts draw with. Type to add
+one, or delete one to remove it. Only characters that fit a single cell are
+supported, so emoji are not. **Number of symbols** sets how many of the pool the
+quilt uses. Each mark becomes the most similar symbol available, so the picture
+keeps its shape. **Randomize symbols** redraws the current quilt with a random
+choice instead. New quilts keep the pool and the number, but go back to similar
+symbols. **Reset characters** restores the defaults.
 
 Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image, or
 larger above 120 columns so that the characters stay legible. JSON keeps

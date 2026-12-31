@@ -86,3 +86,5 @@ textarea { font: 14px monospace; resize: vertical; border: var(--sheol-line); pa
 .characters { width: 100%; min-width: 0; margin: 0; font: 16px/1.4 Menlo, Consolas, 'DejaVu Sans Mono', monospace; letter-spacing: 3px; word-break: break-all; font-variant-ligatures: none; }
 .characters-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--sheol-space); min-height: 34px; }
 .characters-foot .sh-button { flex: none; }
+.in-use { overflow-wrap: anywhere; letter-spacing: 1px; }
+.randomize { width: 100%; margin-top: var(--sheol-space); }

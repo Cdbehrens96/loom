@@ -534,8 +534,10 @@ export type QualityReport = {
 export type GenerationManifest = {
   /** Present when the quilt fills its square at a non-standard character count. */
   resolution?: number;
-  /** Present when the character set was chosen by hand. */
+  /** The character pool, how many of it are in use, and the seed they were shuffled with. */
   characters?: string;
+  symbolCount?: number;
+  symbolSeed?: string;
   schemaVersion: '1.0';
   generatorVersion: string;
   documentId: string;
@@ -582,6 +584,8 @@ export type GenerateInput = {
   resolution?: number;
   /** Draw with only these characters. Omit for the natural set. */
   characters?: string;
+  symbolCount?: number;
+  symbolSeed?: string;
   depth?: number;
   nodeBudget?: number;
   createdBy?: QuiltMetadata['createdBy'];

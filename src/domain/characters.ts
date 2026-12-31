@@ -2,6 +2,10 @@ import { SAFE_GLYPHS } from './glyphWidth';
 import { inscriptionGlyphs } from './symbiotica';
 import { SeededRandom } from '../utils/seededRandom';
 
+/** The pool that new quilts draw from. */
+export const DEFAULT_CHARACTERS =
+  '█▀▄▌▐─│┌┐└┘├┤┬┴┼╭╮╰╯═║╔╗╚╝╬╨╥╳╠╣╦╩╱╲→←↑↓↔↕↗↘↙↖≈≠≡∴∵∆∑⊕⊗⇌⌁∿✦✧※⟡⎔∞↺↻⠂⠄⠆⠒⠲';
+
 // Inscriptions are words, so they stay out of the editable set.
 const editable = (glyph: string) => glyph !== ' ' && SAFE_GLYPHS.has(glyph) && !inscriptionGlyphs.includes(glyph);
 
@@ -43,6 +47,26 @@ export function parseCharacters(input: string) {
   };
 }
 
+export type SymbolChoice = {
+  /** The pool to draw from. */
+  characters?: string;
+  /** How many of the pool to use. Omit for all of them. */
+  symbolCount?: number;
+  /** Shuffles which symbols are used, and for what. Omit to match similar marks. */
+  symbolSeed?: string;
+};
+
+/** The symbols in use. Raising the count keeps the earlier ones and adds to them. */
+export function chosenSymbols({ characters = '', symbolCount, symbolSeed }: SymbolChoice, seed: string) {
+  const pool = [...parseCharacters(characters).characters];
+  const all = !Number.isFinite(symbolCount) || symbolCount! >= pool.length;
+  if (all && !symbolSeed) return pool.join('');
+  return new SeededRandom((symbolSeed ?? seed) + '|symbols')
+    .shuffle(pool)
+    .slice(0, all ? pool.length : Math.max(1, Math.round(symbolCount!)))
+    .join('');
+}
+
 /** Every editable character in the artwork, from heaviest to lightest. */
 export function usedCharacters(lines: string[]) {
   return [...new Set(lines.join(''))]
@@ -56,9 +80,15 @@ export function usedCharacters(lines: string[]) {
  * characters take over from removed ones, or else share cells with a similar
  * mark. Any other removed character becomes the most similar one remaining.
  */
-export function applyCharacters(lines: string[], characters: string, seed: string): string[] {
+export function applyCharacters(
+  lines: string[],
+  characters: string,
+  seed: string,
+  symbolSeed?: string,
+): string[] {
   const allowed = [...parseCharacters(characters).characters];
   if (!allowed.length) return lines;
+  if (symbolSeed) return recast(lines, allowed, symbolSeed);
   const counts = new Map<string, number>();
   for (const glyph of lines.join('')) if (editable(glyph)) counts.set(glyph, (counts.get(glyph) ?? 0) + 1);
   const used = [...counts.keys()];
@@ -79,8 +109,27 @@ export function applyCharacters(lines: string[], characters: string, seed: strin
   }
   for (const [glyph, pool] of pools) if (!pool.length) pool.push(nearest(glyph, allowed));
 
-  // Deal each pool like a deck, so that every member appears.
-  const random = new SeededRandom(seed + '|characters');
+  return deal(lines, pools, new SeededRandom(seed + '|characters'));
+}
+
+/** Give each kind of mark the next symbol in shuffled order. Commoner marks share out any extras. */
+function recast(lines: string[], symbols: string[], symbolSeed: string) {
+  const counts = new Map<string, number>();
+  for (const glyph of lines.join('')) if (editable(glyph)) counts.set(glyph, (counts.get(glyph) ?? 0) + 1);
+  const hosts = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || (a < b ? -1 : 1));
+  if (!hosts.length) return lines;
+  const pools = new Map<string, string[]>(hosts.map((glyph, i) => [glyph, [symbols[i % symbols.length]]]));
+  for (const symbol of symbols.slice(hosts.length)) {
+    const host = hosts.reduce((best, glyph) =>
+      counts.get(glyph)! / pools.get(glyph)!.length > counts.get(best)! / pools.get(best)!.length ? glyph : best,
+    );
+    pools.get(host)!.push(symbol);
+  }
+  return deal(lines, pools, new SeededRandom(symbolSeed + '|recast'));
+}
+
+/** Deal each pool like a deck, so that every member appears. */
+function deal(lines: string[], pools: Map<string, string[]>, random: SeededRandom) {
   const decks = new Map<string, string[]>();
   return lines.map((line) =>
     [...line]
