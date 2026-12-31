@@ -123,6 +123,6 @@ it('records density with the quilt and stays valid when empty', () => {
 
 it('adds newer defaults to an older pool without losing typed characters', () => {
   expect(upgradePool(EARLIER_DEFAULT)).toBe(DEFAULT_CHARACTERS);
-  expect(upgradePool(EARLIER_DEFAULT + '~&')).toBe(DEFAULT_CHARACTERS + '~');
+  expect(upgradePool(EARLIER_DEFAULT + '?&')).toBe(DEFAULT_CHARACTERS + '?');
   expect(upgradePool('LOOM')).toBe('LOOM');
 });

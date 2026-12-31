@@ -10,8 +10,8 @@ export const EARLIER_DEFAULT =
 export const DEFAULT_CHARACTERS =
   EARLIER_DEFAULT +
   '&%$#@<>+=*/^' +
-  '±×÷√∛∜∝∫∬∭∮∂∇∏∐∈∉∋∅∩∪⊂⊃⊄⊆⊇∀∃¬∧∨⊻⊢⊣⊤⊥≤≥≪≫≅≃≐∠∡∟∥∦⊖⊘⊙⊚∘⋆⇒⇔⇐⇑⇓↦‰°′″' +
-  'βγδζηθλμξπρστφχψωΓΔΘΛΞΠΣΦΨΩℏℓℵℕℝℤℚℂÅ⌬⏣☉☿♀♁♂♃♄♅♆♇⚛☢☣⚗';
+  '±×÷√∝∫∬∭∮∂∇∏∐∈∉∋∅∩∪⊂⊃⊄⊆⊇∀∃¬∧∨⊻⊢⊣⊤⊥≤≥≪≫≅≃≐∠∡∟∥∦⊖⊘⊙⊚∘⋆⇒⇔⇐⇑⇓↦‰°′″' +
+  'βγδζηθλμξπρστφχψωΓΔΘΛΞΠΣΦΨΩℏℓ☿♀♁♂♃♄♅♆♇⚗~';
 
 // Inscriptions are words, so they stay out of the editable set.
 const editable = (glyph: string) => glyph !== ' ' && SAFE_GLYPHS.has(glyph) && !inscriptionGlyphs.includes(glyph);
