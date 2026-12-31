@@ -130,7 +130,14 @@ export default function App() {
         setPendingPanels(undefined);
         setBusy(false);
         setError('');
-        setFeedback('');
+        const recovered = result.document.generationManifest?.model?.recoveredPanels;
+        setFeedback(
+          Array.isArray(recovered) && recovered.length && recovered.every(Number.isInteger)
+            ? 'Layout recovered locally · ' +
+                (recovered.length === 1 ? 'panel ' : 'panels ') +
+                recovered.join(', ')
+            : '',
+        );
       },
       (message) => {
         setBusy(false);

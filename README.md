@@ -45,6 +45,10 @@ panels for free. **Retry scene** sends those same panels and original prompts
 for one paid call on the selected model. Nothing retries automatically.
 Open and save the panels before reloading or starting another quilt.
 
+In **Details first**, if a completed layout is invalid, Loom tries to repair
+it locally. If that fails, it arranges the original motifs that fit in the panel.
+Loom identifies recovered panels on screen and in JSON. Recovery adds no API calls.
+
 Each panel costs one or two API calls. No automatic retries. Cancellation
 can still incur costs for work already done. Apart from the optional scene call, each panel request shares only its own
 prompt, generation instructions and draft or motifs with the provider.

@@ -317,6 +317,17 @@ function draw(
   }
 }
 
+// Keep the failing line index for server-side repair, without including the
+// drawing or prompt in the error. Global limits remain hard failures.
+export class InvalidCommand extends Error {
+  constructor(
+    readonly index: number,
+    message = 'Invalid layer command.',
+  ) {
+    super(message);
+  }
+}
+
 /** Bounded text instructions only. No eval, arbitrary expressions or recursive commands. */
 export function renderLayers(
   program: string,
@@ -344,7 +355,7 @@ export function renderLayers(
   };
   let budget = 800,
     layers = 0;
-  for (const raw of commands) {
+  for (const [index, raw] of commands.entries()) {
     const line = raw.trim();
     if (!line || line.startsWith('```')) continue;
     if (/^layer\b/i.test(line)) {
@@ -364,15 +375,19 @@ export function renderLayers(
     const [count, dx, dy] = repeat ? repeat.slice(1, 4).map(integer) : [1, 0, 0];
     budget -= mirror ? 2 : count;
     check(count >= 1 && count <= 32 && budget >= 0);
-    draw(
-      write,
-      repeat?.[4] ?? mirror?.[2] ?? line,
-      random,
-      count,
-      dx,
-      dy,
-      mirror ? integer(mirror[1]) : undefined,
-    );
+    try {
+      draw(
+        write,
+        repeat?.[4] ?? mirror?.[2] ?? line,
+        random,
+        count,
+        dx,
+        dy,
+        mirror ? integer(mirror[1]) : undefined,
+      );
+    } catch {
+      throw new InvalidCommand(index);
+    }
   }
   const lines = cells.slice(0, size.height).map((row) => row.slice(0, size.width).join(''));
   check(layers >= 2 && lines.join('').replace(/ /g, '').length >= 20);

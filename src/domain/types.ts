@@ -544,7 +544,7 @@ export type GenerationManifest = {
   quality?: QuiltDocument['quality'];
   referenceId?: string;
   localStyle?: LocalStyle;
-  model?: { id: string; iterations: number; unified?: boolean; prompts?: string[]; mode?: string; style?: string; operationPlan?: unknown; baseSignature?: string };
+  model?: { id: string; iterations: number; unified?: boolean; recoveredPanels?: number[]; prompts?: string[]; mode?: string; style?: string; operationPlan?: unknown; baseSignature?: string };
 };
 
 export type QuiltDocument = {

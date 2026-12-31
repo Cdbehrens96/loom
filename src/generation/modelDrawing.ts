@@ -68,6 +68,7 @@ export async function requestDrawing(
   mode: DrawingMode | 'scene',
   count: PanelCount,
   style?: PrintStyle,
+  onRecovery?: () => void,
 ): Promise<string> {
   const layered = mode !== 'direct';
   const response = await fetch('/api/loom', {
@@ -85,5 +86,6 @@ export async function requestDrawing(
   if (!data) throw new Error('OpenAI unavailable.');
   if (!response.ok || typeof data.drawing !== 'string' || data.model !== model || !!data.layered !== layered)
     throw new Error(data.error || 'OpenAI unavailable.');
+  if (mode === 'motifs' && data.recovered === true) onRecovery?.();
   return data.drawing;
 }

@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest';
 import { drawPanels } from '../src/generation/panels';
 import { drawingModels, estimate } from '../src/domain/drawing';
 import { renderLayers } from '../src/generation/layers';
-import { parseDesign, placeMotifs } from '../src/server/motifs';
+import { compileLayout, parseDesign, placeMotifs } from '../src/server/motifs';
 import { deserializeDocument, serializeDocument } from '../src/domain/serialization';
 import { randomRecipe } from '../src/generation/randomRecipe';
 import { generateQuilt } from '../src/generation/generate';
@@ -156,4 +156,63 @@ it('recovers four completed panels and resends the same scene once after an earl
   expect(draw).toHaveBeenCalledOnce();
   expect(draw.mock.calls[0]).toEqual(scene);
   expect(checkpoint).toHaveBeenCalledOnce();
+});
+
+it('resolves mixed placement formats independently, including mirrored and repeated tags', () => {
+  const design = parseDesign(': moon\n╭─╮\n╰─╯\n: glint\n✧', 4);
+  const raw = [
+    'place #1 5 2',
+    'mirror 25 place 8 11 #2',
+    'repeat 2 5 0 place ID #1 (2, 9)',
+    'place 34 5 2',
+    'place 2 19 12',
+  ].join('\n');
+  expect(placeMotifs(raw, design)).toBe(
+    [
+      'stamp 5 2 ╭─╮;╰─╯',
+      'mirror 25 stamp 8 11 ✧',
+      'repeat 2 5 0 stamp 2 9 ╭─╮;╰─╯',
+      'stamp 34 5 ✧',
+      'stamp 19 12 ✧',
+    ].join('\n'),
+  );
+  expect(() => placeMotifs('place #7 3 1', design)).toThrow('Unknown motif');
+});
+
+it('keeps valid model commands and positions when a single command fails', () => {
+  const design = parseDesign(': moon\n╭─╮\n╰─╯', 4);
+  const program = 'layer field\npath ─ 0 7 40 7\nlayer cut light\nplace #1 28 15';
+  const original = compileLayout(program, design, 'seed', 4);
+  expect(original.recovered).toBeUndefined();
+  for (const bad of ['curve * 3 1', 'place #9 1 2', 'wave ≈ 45 30 6 5 0']) {
+    expect(compileLayout(program + '\n' + bad, design, 'seed', 4)).toEqual({ ...original, recovered: true });
+  }
+  const missingLayer = compileLayout(program.replace('layer field\n', ''), design, 'seed', 4);
+  expect(missingLayer).toEqual({ ...original, recovered: true });
+});
+
+it('records recovered panels in order and sends the completed set to the scene once', async () => {
+  const prompts = [...input.prompts];
+  const calls: string[] = [];
+  const checkpoint = vi.fn();
+  const result = await drawPanels(
+    { ...input, prompts, unified: true },
+    async (_seed, subject, _model, mode, _count, _style, recovered) => {
+      calls.push(mode);
+      if (mode === 'scene') {
+        expect(JSON.parse(subject).map((item: { rows: string[] }) => item.rows[0][0])).toEqual(prompts);
+        return program('░');
+      }
+      if (subject === '2' || subject === '4') recovered?.();
+      return program(subject);
+    },
+    undefined,
+    checkpoint,
+  );
+  expect(calls).toEqual(['motifs', 'motifs', 'motifs', 'motifs', 'scene']);
+  expect(checkpoint.mock.calls[0][0].generationManifest.model.recoveredPanels).toEqual([2, 4]);
+  expect(deserializeDocument(serializeDocument(result)).generationManifest?.model).toMatchObject({
+    recoveredPanels: [2, 4],
+    iterations: 9,
+  });
 });

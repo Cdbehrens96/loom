@@ -42,6 +42,7 @@ export async function drawPanels(
   if (input.currentPanels && !unified) throw Error('Expected multiple panels.');
   const tiles: string[][] = input.currentPanels ? splitPanels(input.currentPanels, count) : [],
     programs: string[] = [];
+  const recovered: number[] = [];
   // Two concurrent requests at most. A failed pair prevents any later charges.
   for (let start = 0; !input.currentPanels && start < count; start += 2) {
     if (count > 1) progress?.(`Drawing panels · ${start}/${count}`);
@@ -57,6 +58,9 @@ export async function drawPanels(
             mode,
             count,
             mode === 'direct' ? undefined : style,
+            () => {
+              recovered.push(i + 1);
+            },
           );
           tiles[i] =
             mode === 'direct'
@@ -72,6 +76,7 @@ export async function drawPanels(
       }),
     );
   }
+  const recoveredPanels = recovered.length ? recovered.sort() : undefined;
   const calls = input.currentPanels ? 0 : count * (mode === 'direct' ? 1 : 2);
   const subject = prompts.join(' / ');
   if (!input.currentPanels && (!unified || checkpoint)) {
@@ -89,6 +94,7 @@ export async function drawPanels(
         prompts,
         unified: false,
         iterations: calls,
+        recoveredPanels,
         operationPlan: mode === 'direct' ? undefined : count === 1 ? programs[0] : programs,
       },
     );
@@ -106,6 +112,7 @@ export async function drawPanels(
     prompts,
     unified: true,
     iterations: calls + 1,
+    recoveredPanels,
     operationPlan: scene,
   });
 }

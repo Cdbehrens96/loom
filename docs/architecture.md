@@ -46,6 +46,14 @@ The worker only publishes a complete quilt. It assembles one 120 × 60 plate,
 two 59 × 60 plates, three 38 × 60 plates or four 59 × 29 plates, with two
 blank cells at each seam and one outer column on either side of a triptych.
 
+Details first checks tagged placements individually and infers the order
+of untagged triples. A completed layout can be recovered by restoring layer
+headings or omitting one malformed command if a motif remains. If necessary
+the server centers the largest first-pass motif and packs the others into
+spaced rows. All candidates pass the same bounded renderer before leaving
+the server. Incomplete responses and refusals stop before layout recovery.
+The model manifest records recovered panel numbers, starting at 1.
+
 For a unified scene the worker waits for every panel. It sends only the ordered
 prompts and right-trimmed rows to the local scene endpoint, which checks the
 panel dimensions, count, glyphs and prompt lengths before the extra call.

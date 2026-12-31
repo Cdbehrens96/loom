@@ -351,3 +351,52 @@ it('normalizes stamp fences, a stray repeat argument and unambiguous wave coordi
   for (const line of ['wave · 79 112 51 2 13', 'wave · 40 20 51 2 13', 'repeat 4 8 2 stamp 1 4 ~'])
     expect(cleanDraft(line)).toBe(line);
 });
+
+describe('Details first layout recovery', () => {
+  const design = 'Plan\n: boat\n╭──────╮\n│  00  │\n│  ──  │\n╰──────╯\n: star\n✧✦✧';
+  const answer = (text: string) =>
+    Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text }] }] });
+  it.each(['2', '3', '4'])(
+    'recovers a broken %s-panel layout with just the two original calls',
+    async (panel) => {
+      const { url, upstream } = await fixture({});
+      upstream
+        .mockResolvedValueOnce(answer(design))
+        .mockResolvedValueOnce(answer('layer wrong\nplace #42 1 1\npath + 0 0\nlayer sea'));
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { origin: url, 'X-Loom-Seed': 'seed-2', 'X-Loom-Mode': 'motifs', 'X-Loom-Panel': panel },
+        body: 'boat',
+      });
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data).toMatchObject({ layered: true, model: 'gpt-6-luna', recovered: true });
+      expect(data.drawing).toContain('╭──────╮;│@@00@@│;│@@──@@│;╰──────╯');
+      expect(data.drawing).toContain('✧✦✧');
+      expect(data.drawing).not.toContain('#42');
+      expect(upstream).toHaveBeenCalledTimes(2);
+    },
+  );
+  it('never substitutes local placement for incomplete or refused responses', async () => {
+    const { url, send, upstream } = await fixture({});
+    for (const body of [
+      { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } },
+      { status: 'completed', output: [{ content: [{ type: 'refusal' }] }] },
+    ]) {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      upstream.mockResolvedValueOnce(answer(design)).mockResolvedValueOnce(Response.json(body));
+      const res = await send('boat', url, 'gpt-6-luna', 'motifs');
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ error: expect.stringContaining('Layout · ') });
+    }
+    expect(upstream).toHaveBeenCalledTimes(4);
+  });
+  it('rejects a failed layout with too few marks to form a panel', async () => {
+    const { url, send, upstream } = await fixture({});
+    upstream.mockResolvedValueOnce(answer(': tiny\n*')).mockResolvedValueOnce(answer('bad'));
+    const res = await send('boat', url, 'gpt-6-luna', 'motifs');
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: expect.stringContaining('could not form a complete drawing') });
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
+});

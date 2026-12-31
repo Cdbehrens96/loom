@@ -3,7 +3,7 @@ import { loadEnv } from 'vite';
 import { drawingModels, panelSize, type PanelCount } from '../domain/drawing.ts';
 import { sceneInput, scenePrompt } from './scene.ts';
 import { renderLayers } from '../generation/layers.ts';
-import { designPrompt, layoutPrompt, parseDesign, placeMotifs } from './motifs.ts';
+import { compileLayout, designPrompt, layoutPrompt, parseDesign } from './motifs.ts';
 import { isPrintStyle, printStyleForSeed } from '../domain/printStyle.ts';
 import { cleanDraft, layerPrompt, reviewInput, revise } from './layerPrompt.ts';
 
@@ -172,11 +172,10 @@ export function quiltApi({ key, project }: Config, request = fetch): Connect.Nex
         );
         if (!layout) return;
         try {
-          const drawing = placeMotifs(layout, design);
-          renderLayers(drawing, seed, panelSize(count));
-          return reply(200, { drawing, model, layered: true });
+          const result = compileLayout(layout, design, seed, count);
+          return reply(200, { ...result, model, layered: true });
         } catch {
-          return reply(422, { error: 'Invalid motif layout.' });
+          return reply(422, { error: 'Layout failed and the motifs could not form a complete drawing.' });
         }
       }
       const raw = await draw('Draft', subject, layerPrompt(seed, false, direction, count), 4000);
