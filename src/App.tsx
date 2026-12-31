@@ -11,6 +11,7 @@ import {
   type PrintStyle,
 } from './domain/printStyle';
 import { customResolution, quiltSize, RESOLUTION } from './domain/format';
+import { parseCharacters, usedCharacters } from './domain/characters';
 import { randomRecipe } from './generation/randomRecipe';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
 import { documentToSvg, documentToText } from './rendering/svg/exportSvg';
@@ -29,6 +30,12 @@ import {
 
 const resolutionOf = (document?: QuiltDocument) =>
   (document && customResolution(document)) ?? RESOLUTION.default;
+
+/** The hand-picked set, or undefined while the quilt uses its natural one. */
+function charactersOf(document?: QuiltDocument) {
+  const chosen = document?.generationManifest?.characters;
+  return typeof chosen === 'string' ? parseCharacters(chosen).characters || undefined : undefined;
+}
 
 function download(filename: string, content: string | Blob, mime?: string): void {
   const url = URL.createObjectURL(
@@ -74,6 +81,8 @@ export default function App() {
   const [localStyle, setLocalStyle] = useState<LocalStyle>();
   const deck = useRef<PrintStyle[]>([]);
   const [resolution, setResolution] = useState(() => resolutionOf(active));
+  const [characters, setCharacters] = useState(() => charactersOf(active));
+  const [rejected, setRejected] = useState<string[]>([]);
   const redrawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const redrawing = useRef(false);
   const layered = openai && mode !== 'direct';
@@ -137,8 +146,12 @@ export default function App() {
         useQuiltStore.getState().acceptDocument(result.document, result.serialized);
         // Redrawing the current quilt must not discard finished paid panels.
         if (!redrawing.current) setPendingPanels(undefined);
-        // Don't pull the slider back while it's still moving.
-        if (!redrawTimer.current) setResolution(resolutionOf(result.document));
+        // The controls already hold what a redraw asked for, and may have moved on.
+        if (!redrawing.current && !redrawTimer.current) {
+          setResolution(resolutionOf(result.document));
+          setCharacters(charactersOf(result.document));
+          setRejected([]);
+        }
         setBusy(false);
         setError('');
         const recovered = result.document.generationManifest?.model?.recoveredPanels;
@@ -185,6 +198,22 @@ export default function App() {
   }
   function changeResolution(value: number) {
     setResolution(value);
+    redraw(value, characters, 100);
+  }
+  function changeCharacters(input: string) {
+    const parsed = parseCharacters(input);
+    setRejected(parsed.rejected);
+    setCharacters(parsed.characters);
+    // Leave the artwork alone while the field is briefly empty.
+    if (parsed.characters) redraw(resolution, parsed.characters, 250);
+    else clearTimeout(redrawTimer.current);
+  }
+  function resetCharacters() {
+    setRejected([]);
+    setCharacters(undefined);
+    redraw(resolution, undefined, 0);
+  }
+  function redraw(resolution: number, characters: string | undefined, delay: number) {
     if (!active || !canRedraw) return;
     clearTimeout(redrawTimer.current);
     redrawTimer.current = setTimeout(() => {
@@ -194,12 +223,13 @@ export default function App() {
       setError('');
       setFeedback('');
       runner.current?.generate({
-        recipe: { ...randomRecipe(active.seed), resolution: value },
+        recipe: { ...randomRecipe(active.seed), resolution, characters },
         reference: redrawSource,
         style: redrawStyle!,
       });
-    }, 100);
+    }, delay);
   }
+  const shownCharacters = characters ?? (active ? usedCharacters(active.text.lines) : '');
 
   function generate(reuse = false) {
     if (openai && (busy || (reuse ? !canReuse : !ready))) return;
@@ -234,7 +264,7 @@ export default function App() {
             seed: recipe.seed,
             wordless: !!recipe.controls?.wordlessMode,
           }
-        : { recipe: { ...recipe, resolution }, reference: source?.value, style: localStyle ?? deck.current.shift()! },
+        : { recipe: { ...recipe, resolution, characters }, reference: source?.value, style: localStyle ?? deck.current.shift()! },
       setFeedback,
       setPendingPanels,
     );
@@ -421,7 +451,47 @@ export default function App() {
                 aria-valuetext={`${resolution} by ${quiltSize(resolution).canvasHeight} characters`}
                 onChange={({ target }) => changeResolution(Number(target.value))}
               />
-              {active && !canRedraw && <span className="sh-help">Applies to the next quilt.</span>}
+            </div>
+          )}
+          {!openai && (
+            <div className="sh-field">
+              <div className="range-label">
+                <label className="sh-label" htmlFor="characters">
+                  Characters
+                </label>
+                <output htmlFor="characters">{[...shownCharacters].length}</output>
+              </div>
+              <textarea
+                id="characters"
+                className="characters"
+                rows={3}
+                value={shownCharacters}
+                disabled={busy}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
+                aria-invalid={rejected.length > 0}
+                aria-describedby="characters-help"
+                onChange={({ target }) => changeCharacters(target.value)}
+                onBlur={() => {
+                  if (characters === '') resetCharacters();
+                }}
+              />
+              <div className="characters-foot">
+                <span id="characters-help" className="sh-help" role="status">
+                  {rejected.length > 0
+                    ? `Not supported: ${rejected.join(' ')}`
+                    : active && !canRedraw
+                      ? 'Resolution and characters apply to the next quilt.'
+                      : 'Type to add. Delete to remove.'}
+                </span>
+                {characters !== undefined && (
+                  <Button type="button" size="sm" disabled={busy} onClick={resetCharacters}>
+                    Reset characters
+                  </Button>
+                )}
+              </div>
             </div>
           )}
           {openai && selected && (

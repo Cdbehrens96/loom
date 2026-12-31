@@ -10,6 +10,12 @@ style with fewer, larger or more, smaller characters. Below 70 columns there is
 only room for one or two motifs, so the picture simplifies. New local quilts keep the
 chosen resolution. OpenAI quilts are always 120 × 60.
 
+**Characters** lists every character in the quilt. Type to add one, or delete
+one to remove it. The picture keeps its shape: added characters replace removed
+ones, or share space with similar marks if nothing was removed. The set then
+applies to new local quilts until you choose **Reset characters**. Only
+characters that fit a single cell are supported, so emoji are not.
+
 Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image, or
 larger above 120 columns so that the characters stay legible. JSON keeps
 the full document and recipe. Earlier saved quilts and favorites remain

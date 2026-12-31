@@ -534,6 +534,8 @@ export type QualityReport = {
 export type GenerationManifest = {
   /** Present when the quilt fills its square at a non-standard character count. */
   resolution?: number;
+  /** Present when the character set was chosen by hand. */
+  characters?: string;
   schemaVersion: '1.0';
   generatorVersion: string;
   documentId: string;
@@ -578,6 +580,8 @@ export type GenerateInput = {
   controls?: Partial<GenerationControls>;
   /** Characters per row. Omit for the standard plate. */
   resolution?: number;
+  /** Draw with only these characters. Omit for the natural set. */
+  characters?: string;
   depth?: number;
   nodeBudget?: number;
   createdBy?: QuiltMetadata['createdBy'];

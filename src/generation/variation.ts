@@ -2,8 +2,11 @@ import type { GenerateInput, QuiltDocument } from '../domain/types';
 import type { LocalStyle } from '../domain/printStyle';
 import { composePrint, fit } from './localPrint';
 import { customResolution, QUILT_SIZE, quiltSize } from '../domain/format';
+import { applyCharacters, parseCharacters } from '../domain/characters';
 import { isSafeGlyph } from '../domain/glyphWidth';
-import { SeededRandom } from '../utils/seededRandom';
+import { inscriptionGlyphs } from '../domain/symbiotica';
+import { evaluateQuality } from '../quality/critic';
+import { SeededRandom, stableId } from '../utils/seededRandom';
 import { composedQuilt, generateQuilt } from './generate';
 import { inscribe } from './modelDrawing';
 import { TextGrid } from '../domain/textGrid';
@@ -36,6 +39,9 @@ function align(source: QuiltDocument, w: number, h: number) {
   const { lines, width, height } = source.text;
   const left = Math.floor((w - width) / 2),
     top = Math.floor((h - height) / 2);
+  // Letters are ink rather than lettering when they were chosen by hand.
+  const custom = !!source.generationManifest?.characters;
+  const lettering = (c: string) => (custom ? inscriptionGlyphs.includes(c) : /[\p{L}∄]/u.test(c));
   const cells = blank(w, h);
   for (let y = 0; y < h; y++) {
     const row = lines[y - top];
@@ -43,7 +49,7 @@ function align(source: QuiltDocument, w: number, h: number) {
     let x = left;
     for (const c of row) {
       if (x >= w) break;
-      if (x >= 0 && isSafeGlyph(c) && !/[\p{L}∄]/u.test(c)) cells[y][x] = c;
+      if (x >= 0 && isSafeGlyph(c) && !lettering(c)) cells[y][x] = c;
       x++;
     }
   }
@@ -397,7 +403,7 @@ function subjects(rows: Grid, depth = 0): Grid[] {
 
 /** The same recipe, style and reference give the same composition at any resolution. */
 export function localQuilt(
-  { resolution, ...input }: GenerateInput,
+  { resolution, characters, ...input }: GenerateInput,
   style: LocalStyle,
   reference?: QuiltDocument,
 ): QuiltDocument {
@@ -407,6 +413,28 @@ export function localQuilt(
   const recipe = standard ? input : { ...input, resolution: size.canvasWidth };
   const doc = drawLocal(recipe, style, size, reference);
   if (!standard && doc.generationManifest) doc.generationManifest.resolution = size.canvasWidth;
+  const chosen = parseCharacters(characters ?? '').characters;
+  return chosen ? withCharacters(doc, chosen) : doc;
+}
+
+function withCharacters(source: QuiltDocument, characters: string): QuiltDocument {
+  const lines = applyCharacters(source.text.lines, characters, source.seed);
+  const id = stableId(source.id + '|' + characters, 'quilt');
+  const doc: QuiltDocument = {
+    ...source,
+    id,
+    text: {
+      ...source.text,
+      lines,
+      regionMetadata: source.text.regionMetadata.map((region) => {
+        const { x, y, width, height } = region.bounds;
+        return { ...region, localLines: lines.slice(y, y + height).map((row) => row.slice(x, x + width)) };
+      }),
+    },
+  };
+  doc.quality = evaluateQuality(doc);
+  if (doc.generationManifest)
+    doc.generationManifest = { ...doc.generationManifest, documentId: id, characters, quality: doc.quality };
   return doc;
 }
 
