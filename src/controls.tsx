@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 
-const storageKey = (id: string) => 'loom:section:' + id;
+const storageKey = (id: string) => 'loom:panel:' + id;
 
 /** A collapsible group of controls. Remembers whether it was left open. */
 export function Section({
   id,
   title,
-  initial = true,
+  initial = false,
   children,
 }: {
   id: string;

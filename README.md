@@ -34,7 +34,7 @@ Every slider with a checkbox gets a new random value whenever a quilt is
 generated. Clear the checkbox to keep a setting where it is. Extreme values are
 possible but less likely.
 
-Every group of controls folds away. Loom remembers which were left open.
+Every group of controls starts folded. Loom remembers which were left open.
 
 Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image, or
 larger above 120 columns so that the characters stay legible. JSON keeps

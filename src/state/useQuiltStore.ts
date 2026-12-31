@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { QuiltDocument } from '../domain/types';
 import { DEFAULT_LOOK, parseLook, parseRandomized, type Look, type Randomized } from '../domain/look';
+import { POOL_VERSION } from '../domain/characters';
 import { deserializeDocument } from '../domain/serialization';
 import { loadWorkspace, persistWorkspace } from '../persistence/localStore';
 
@@ -11,6 +12,10 @@ try {
 } catch {
   /* ignore stale data */
 }
+
+/** True until a quilt has been drawn since the default symbols grew. */
+export const poolOutdated = !!persisted && persisted.poolVersion !== POOL_VERSION;
+let poolVersion = poolOutdated ? persisted?.poolVersion : POOL_VERSION;
 
 type QuiltStore = {
   document?: QuiltDocument;
@@ -38,6 +43,7 @@ export function flushWorkspace() {
     inverted: state.inverted,
     look: state.look,
     randomized: state.randomized,
+    poolVersion,
     favorites: state.favorites,
     saved: state.saved,
     recentSeeds: state.recentSeeds,
@@ -73,6 +79,7 @@ export const useQuiltStore = create<QuiltStore>((set, get) => ({
   favorites: persisted?.favorites ?? [],
   recentSeeds: persisted?.recentSeeds ?? [],
   acceptDocument: (document, serialized) => {
+    poolVersion = POOL_VERSION;
     set({
       document,
       serialized,

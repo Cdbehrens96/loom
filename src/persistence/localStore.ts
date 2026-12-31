@@ -8,6 +8,7 @@ export type PersistedWorkspace = {
   inverted?: boolean;
   look?: unknown;
   randomized?: unknown;
+  poolVersion?: number;
   favorites: string[];
   saved: string[];
   history: GenerationRecord[];

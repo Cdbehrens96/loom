@@ -2,7 +2,7 @@ import { SAFE_GLYPHS } from './glyphWidth';
 import { inscriptionGlyphs } from './symbiotica';
 import { SeededRandom } from '../utils/seededRandom';
 
-/** The first default pool. Quilts that still have it move on to the current one. */
+/** The first default pool. */
 export const EARLIER_DEFAULT =
   '█▀▄▌▐─│┌┐└┘├┤┬┴┼╭╮╰╯═║╔╗╚╝╬╨╥╳╠╣╦╩╱╲→←↑↓↔↕↗↘↙↖≈≠≡∴∵∆∑⊕⊗⇌⌁∿✦✧※⟡⎔∞↺↻⠂⠄⠆⠒⠲';
 
@@ -57,6 +57,15 @@ export function parseCharacters(input: string) {
     characters: typed.filter(editable).join(''),
     rejected: typed.filter((glyph) => !editable(glyph)),
   };
+}
+
+/** Raise this when the default pool grows, so that browsers pick up the additions once. */
+export const POOL_VERSION = 2;
+
+/** Add newer defaults to a pool built on the first ones, keeping anything typed in by hand. */
+export function upgradePool(pool: string) {
+  if (![...EARLIER_DEFAULT].every((glyph) => pool.includes(glyph))) return pool;
+  return parseCharacters(DEFAULT_CHARACTERS + pool).characters;
 }
 
 export type SymbolChoice = {

@@ -4,7 +4,9 @@ import {
   chosenSymbols,
   DEFAULT_CHARACTERS,
   parseCharacters,
+  EARLIER_DEFAULT,
   thin,
+  upgradePool,
   usedCharacters,
 } from '../src/domain/characters';
 import { SAFE_GLYPHS } from '../src/domain/glyphWidth';
@@ -117,4 +119,10 @@ it('records density with the quilt and stays valid when empty', () => {
     expect(localQuilt(wordless('from-thin'), 'Quiet', doc).text.lines.join('').trim()).not.toBe('');
   }
   expect(localQuilt({ ...recipe, inkDensity: 100 }, 'Woodcut')).toEqual(localQuilt(recipe, 'Woodcut'));
+});
+
+it('adds newer defaults to an older pool without losing typed characters', () => {
+  expect(upgradePool(EARLIER_DEFAULT)).toBe(DEFAULT_CHARACTERS);
+  expect(upgradePool(EARLIER_DEFAULT + '~&')).toBe(DEFAULT_CHARACTERS + '~');
+  expect(upgradePool('LOOM')).toBe('LOOM');
 });

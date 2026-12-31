@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button, Dialog, TextField } from '@sheol/ui';
 import { Section, Slider } from './controls';
 import { DEFAULT_LOOK, LOOK_RANGES, randomLook, type Look, type RandomKey } from './domain/look';
-import { flushWorkspace, useQuiltStore } from './state/useQuiltStore';
+import { flushWorkspace, poolOutdated, useQuiltStore } from './state/useQuiltStore';
 import { GenerationRunner, type PanelCheckpoint } from './generation/GenerationRunner';
 import type { QuiltDocument } from './domain/types';
 import {
@@ -13,7 +13,7 @@ import {
   type PrintStyle,
 } from './domain/printStyle';
 import { customResolution, quiltSize, RESOLUTION } from './domain/format';
-import { DEFAULT_CHARACTERS, EARLIER_DEFAULT, parseCharacters, usedCharacters, type SymbolChoice } from './domain/characters';
+import { DEFAULT_CHARACTERS, parseCharacters, upgradePool, usedCharacters, type SymbolChoice } from './domain/characters';
 import { randomRecipe } from './generation/randomRecipe';
 import { randomSeed, SeededRandom } from './utils/seededRandom';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
@@ -40,7 +40,7 @@ function symbolsOf(document?: QuiltDocument): SymbolChoice & { characters: strin
   const density =
     typeof inkDensity === 'number' && inkDensity >= 0 && inkDensity < 100 ? { inkDensity } : undefined;
   const pool = typeof characters === 'string' ? parseCharacters(characters).characters : '';
-  if (!pool || pool === EARLIER_DEFAULT) return { characters: DEFAULT_CHARACTERS, ...density };
+  if (!pool) return { characters: DEFAULT_CHARACTERS, ...density };
   return {
     characters: pool,
     symbolCount: Number.isInteger(symbolCount) ? symbolCount : undefined,
@@ -117,7 +117,10 @@ export default function App() {
   const [localStyle, setLocalStyle] = useState(() => localStyleOf(active));
   const deck = useRef<PrintStyle[]>([]);
   const [resolution, setResolution] = useState(() => resolutionOf(active));
-  const [symbols, setSymbols] = useState(() => symbolsOf(active));
+  const [symbols, setSymbols] = useState(() => {
+    const symbols = symbolsOf(active);
+    return poolOutdated ? { ...symbols, characters: upgradePool(symbols.characters) } : symbols;
+  });
   const [rejected, setRejected] = useState<string[]>([]);
   const redrawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const redrawing = useRef(false);
@@ -635,7 +638,7 @@ export default function App() {
             </>
           )}
           {openai && selected && (
-            <Section id="prompt" title="Prompt">
+            <Section id="prompt" title="Prompt" initial>
               <div className="sh-field">
                 <label className="sh-label" htmlFor="model">
                   Model
@@ -789,7 +792,7 @@ export default function App() {
           <Slider id="noise-scale" label="Noise scale" {...look('noiseScale', '%')} disabled={!state.look.noiseStrength} />
           <Button onClick={() => resetLook('noiseStrength', 'noiseScale')}>Reset noise</Button>
         </Section>
-        <Section id="export" title="Export" initial={false}>
+        <Section id="export" title="Export">
           <div className="pair">
             <Button disabled={!active || exportingPng} onClick={() => exportFile('png')}>
               PNG
@@ -829,7 +832,7 @@ export default function App() {
           </Button>
         </Section>
         {collection.length > 0 && (
-          <Section id="saved" title={`Saved quilts (${collection.length})`} initial={false}>
+          <Section id="saved" title={`Saved quilts (${collection.length})`}>
             <div className="saved">
               {collection.map((entry) => (
                 <Button key={entry.id} onClick={() => restore(entry.value)}>
@@ -839,7 +842,7 @@ export default function App() {
             </div>
           </Section>
         )}
-        <Section id="llm" title="LLM tools" initial={false}>
+        <Section id="llm" title="LLM tools">
           <div className="saved">
             <Button disabled={!active} onClick={() => exportFile('prompt')}>
               Download prompt
