@@ -4,10 +4,11 @@
 leave space on the same square. **Invert** swaps black and white in the
 preview, PNG and SVG without changing the artwork.
 
-**Resolution** sets how many characters fill the square, from 40 × 20 to
+**Resolution** sets how many characters fill the square, from 8 × 4 to
 240 × 120. Moving it redraws the current local quilt from the same seed and
 style with fewer, larger or more, smaller characters. Below 70 columns there is
-only room for one or two motifs, so the picture simplifies. New local quilts keep the
+only room for one or two motifs, so the picture simplifies. Below 40,
+it becomes coarse blocks of tone. New local quilts keep the
 chosen resolution. OpenAI quilts are always 120 × 60.
 
 **Characters** lists every character in the quilt. Type to add one, or delete
@@ -69,9 +70,10 @@ JSON retains the prompts and any compiled drawing programs.
 
 ## Local variations
 
-Choose **Local** and a **Composition**. **Varied** shuffles through the six
-styles once per cycle. Pick a style to keep exploring it with fresh seeds.
-The current style appears beside the dimensions and in the exported JSON.
+Choose **Local**. **Generate quilt** picks a new composition every time,
+shuffling through the six styles. **Composition** shows the current one. Pick
+another to redraw the same quilt in that style. The style also appears beside
+the dimensions and in the exported JSON.
 
 | Style | Composition |
 | --- | --- |

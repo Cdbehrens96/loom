@@ -1,7 +1,7 @@
 import type { GenerateInput, QuiltDocument } from '../domain/types';
 import type { LocalStyle } from '../domain/printStyle';
 import { composePrint, fit } from './localPrint';
-import { customResolution, QUILT_SIZE, quiltSize } from '../domain/format';
+import { customResolution, DRAWING_MIN, QUILT_SIZE, quiltSize } from '../domain/format';
 import { applyCharacters, parseCharacters } from '../domain/characters';
 import { isSafeGlyph } from '../domain/glyphWidth';
 import { inscriptionGlyphs } from '../domain/symbiotica';
@@ -411,10 +411,28 @@ export function localQuilt(
   const standard = size.canvasWidth === QUILT_SIZE.canvasWidth;
   // Leave standard quilts exactly as they were before resolutions existed.
   const recipe = standard ? input : { ...input, resolution: size.canvasWidth };
-  const doc = drawLocal(recipe, style, size, reference);
+  const doc =
+    size.canvasWidth < DRAWING_MIN
+      ? reduceLocal(recipe, style, size.canvasWidth, reference)
+      : drawLocal(recipe, style, size, reference);
   if (!standard && doc.generationManifest) doc.generationManifest.resolution = size.canvasWidth;
   const chosen = parseCharacters(characters ?? '').characters;
   return chosen ? withCharacters(doc, chosen) : doc;
+}
+
+// Too coarse for motifs or lettering. Combine the ink of a small drawing instead.
+function reduceLocal(recipe: GenerateInput, style: LocalStyle, width: number, reference?: QuiltDocument) {
+  const drawing = drawLocal(
+    { ...recipe, resolution: DRAWING_MIN, controls: { ...recipe.controls, wordlessMode: true } },
+    style,
+    quiltSize(DRAWING_MIN),
+    reference,
+  );
+  const rows = drawing.text.lines.map((line) => [...line]);
+  const lines = resample(rows, width / DRAWING_MIN).map((row) => row.join(''));
+  const doc = composedQuilt(recipe.seed, drawing.metadata.subject, lines, true, undefined, reference?.id);
+  if (doc.generationManifest) doc.generationManifest.localStyle = style;
+  return doc;
 }
 
 function withCharacters(source: QuiltDocument, characters: string): QuiltDocument {

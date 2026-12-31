@@ -2,7 +2,10 @@
 export const QUILT_SIZE = { canvasWidth: 120, canvasHeight: 60 } as const;
 
 /** Characters per row on the square plate. Rows are always half as many. */
-export const RESOLUTION = { min: 40, max: 240, step: 8, default: QUILT_SIZE.canvasWidth } as const;
+export const RESOLUTION = { min: 8, max: 240, step: 4, default: QUILT_SIZE.canvasWidth } as const;
+
+/** Motifs need this many columns. Anything coarser is a reduction of this size. */
+export const DRAWING_MIN = 40;
 
 export function quiltSize(resolution: number = RESOLUTION.default) {
   const { min, max, step } = RESOLUTION;

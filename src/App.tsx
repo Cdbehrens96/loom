@@ -37,6 +37,12 @@ function charactersOf(document?: QuiltDocument) {
   return typeof chosen === 'string' ? parseCharacters(chosen).characters || undefined : undefined;
 }
 
+function localStyleOf(document?: QuiltDocument): LocalStyle | undefined {
+  const manifest = document?.generationManifest;
+  const style = manifest?.model ? undefined : manifest?.localStyle;
+  return style === 'Original' || isPrintStyle(style) ? style : undefined;
+}
+
 function download(filename: string, content: string | Blob, mime?: string): void {
   const url = URL.createObjectURL(
     typeof content === 'string' ? new Blob([content], { type: mime }) : content,
@@ -78,7 +84,7 @@ export default function App() {
   const [model, setModel] = useState('');
   const [openai, setOpenai] = useState(false);
   const [style, setStyle] = useState<PrintStyle>();
-  const [localStyle, setLocalStyle] = useState<LocalStyle>();
+  const [localStyle, setLocalStyle] = useState(() => localStyleOf(active));
   const deck = useRef<PrintStyle[]>([]);
   const [resolution, setResolution] = useState(() => resolutionOf(active));
   const [characters, setCharacters] = useState(() => charactersOf(active));
@@ -150,6 +156,7 @@ export default function App() {
         if (!redrawing.current && !redrawTimer.current) {
           setResolution(resolutionOf(result.document));
           setCharacters(charactersOf(result.document));
+          setLocalStyle(localStyleOf(result.document));
           setRejected([]);
         }
         setBusy(false);
@@ -186,10 +193,8 @@ export default function App() {
 
   // Local quilts are reproducible, so their recipe can be drawn again on another grid.
   const manifest = active?.generationManifest;
-  const madeWith = manifest?.model ? undefined : manifest?.localStyle;
-  const redrawStyle = madeWith === 'Original' || isPrintStyle(madeWith) ? madeWith : undefined;
   const redrawSource = collection.find((entry) => entry.id === manifest?.referenceId)?.value;
-  const canRedraw = !!redrawStyle && (!manifest?.referenceId || !!redrawSource);
+  const canRedraw = !!localStyleOf(active) && (!manifest?.referenceId || !!redrawSource);
 
   function stopRedraw() {
     clearTimeout(redrawTimer.current);
@@ -198,23 +203,33 @@ export default function App() {
   }
   function changeResolution(value: number) {
     setResolution(value);
-    redraw(value, characters, 100);
+    redraw({ resolution: value }, 100);
   }
   function changeCharacters(input: string) {
     const parsed = parseCharacters(input);
     setRejected(parsed.rejected);
     setCharacters(parsed.characters);
     // Leave the artwork alone while the field is briefly empty.
-    if (parsed.characters) redraw(resolution, parsed.characters, 250);
+    if (parsed.characters) redraw({ characters: parsed.characters }, 250);
     else clearTimeout(redrawTimer.current);
   }
   function resetCharacters() {
     setRejected([]);
     setCharacters(undefined);
-    redraw(resolution, undefined, 0);
+    redraw({ characters: undefined }, 0);
   }
-  function redraw(resolution: number, characters: string | undefined, delay: number) {
-    if (!active || !canRedraw) return;
+  function changeStyle(value: string) {
+    if (value !== 'Original' && !isPrintStyle(value)) return;
+    setLocalStyle(value);
+    redraw({ style: value }, 0);
+  }
+  // Start from what the controls show, since an earlier redraw may still be running.
+  function redraw(
+    change: { resolution?: number; characters?: string; style?: LocalStyle },
+    delay: number,
+  ) {
+    if (!active || !canRedraw || !localStyle) return;
+    const { style, ...options } = { resolution, characters, style: localStyle, ...change };
     clearTimeout(redrawTimer.current);
     redrawTimer.current = setTimeout(() => {
       redrawTimer.current = undefined;
@@ -223,9 +238,9 @@ export default function App() {
       setError('');
       setFeedback('');
       runner.current?.generate({
-        recipe: { ...randomRecipe(active.seed), resolution, characters },
+        recipe: { ...randomRecipe(active.seed), ...options },
         reference: redrawSource,
-        style: redrawStyle!,
+        style,
       });
     }, delay);
   }
@@ -247,8 +262,11 @@ export default function App() {
           : 'Generating…',
     );
     const recipe = randomRecipe();
-    if (!openai && !localStyle && !deck.current.length)
-      deck.current = localStyleDeck(recipe.seed, active?.generationManifest?.localStyle);
+    // Every new quilt changes composition, including after one was picked by hand.
+    if (!openai && !deck.current.length) deck.current = localStyleDeck(recipe.seed, localStyle);
+    if (!openai && deck.current[0] === localStyle && deck.current.length > 1)
+      deck.current.push(deck.current.shift()!);
+    if (!openai && deck.current[0] === localStyle) deck.current = localStyleDeck(recipe.seed, localStyle);
     const retryStyle =
       reuse && pendingPanels && isPrintStyle(panelModel?.style) ? panelModel.style : undefined;
     runner.current?.generate(
@@ -264,7 +282,7 @@ export default function App() {
             seed: recipe.seed,
             wordless: !!recipe.controls?.wordlessMode,
           }
-        : { recipe: { ...recipe, resolution, characters }, reference: source?.value, style: localStyle ?? deck.current.shift()! },
+        : { recipe: { ...recipe, resolution, characters }, reference: source?.value, style: deck.current.shift()! },
       setFeedback,
       setPendingPanels,
     );
@@ -371,6 +389,12 @@ export default function App() {
             generate();
           }}
         >
+          <div className="primary">
+            <Button type="submit" size="lg" disabled={openai && (busy || !ready)}>
+              <strong>Generate quilt</strong>
+              <span aria-hidden="true">↗</span>
+            </Button>
+          </div>
           {model && (
             <fieldset className="source" disabled={busy}>
               <legend className="sh-sr-only">Generator</legend>
@@ -414,14 +438,10 @@ export default function App() {
                 id="local-composition"
                 className="sh-select"
                 value={localStyle ?? ''}
-                disabled={busy}
-                onChange={({ target }) =>
-                  setLocalStyle(
-                    target.value === 'Original' || isPrintStyle(target.value) ? target.value : undefined,
-                  )
-                }
+                disabled={busy || !canRedraw}
+                onChange={({ target }) => changeStyle(target.value)}
               >
-                <option value="">Varied</option>
+                {!localStyle && <option value="">—</option>}
                 <option>Original</option>
                 {printStyles.map((name) => (
                   <option key={name}>{name}</option>
@@ -614,12 +634,6 @@ export default function App() {
               </div>
             </>
           )}
-          <div className="primary">
-            <Button type="submit" size="lg" disabled={openai && (busy || !ready)}>
-              <strong>Generate quilt</strong>
-              <span aria-hidden="true">↗</span>
-            </Button>
-          </div>
           {pendingPanels && !busy && (
             <Button type="button" size="sm" onClick={() => restore(pendingPanels.serialized)}>
               Open panels

@@ -10,7 +10,7 @@ const styles = ['Original', ...printStyles] as const;
 const sizes = Array.from(
   { length: (RESOLUTION.max - RESOLUTION.min) / RESOLUTION.step + 1 },
   (_, i) => RESOLUTION.min + i * RESOLUTION.step,
-);
+).filter((size) => size <= 48 || size % 8 === 0);
 
 it('offers the standard plate as a slider stop and rejects sizes off the scale', () => {
   expect(sizes).toContain(RESOLUTION.default);
