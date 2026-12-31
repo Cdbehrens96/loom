@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Button, Dialog, Panel, TextField } from '@sheol/ui';
 import { flushWorkspace, useQuiltStore } from './state/useQuiltStore';
 import { GenerationRunner, type PanelCheckpoint } from './generation/GenerationRunner';
+import type { QuiltDocument } from './domain/types';
 import {
   isPrintStyle,
   localStyleDeck,
@@ -9,6 +10,7 @@ import {
   type LocalStyle,
   type PrintStyle,
 } from './domain/printStyle';
+import { customResolution, quiltSize, RESOLUTION } from './domain/format';
 import { randomRecipe } from './generation/randomRecipe';
 import { TextQuiltSurface } from './rendering/text/TextQuiltSurface';
 import { documentToSvg, documentToText } from './rendering/svg/exportSvg';
@@ -24,6 +26,9 @@ import {
   type DrawingMode,
   type PanelCount,
 } from './domain/drawing';
+
+const resolutionOf = (document?: QuiltDocument) =>
+  (document && customResolution(document)) ?? RESOLUTION.default;
 
 function download(filename: string, content: string | Blob, mime?: string): void {
   const url = URL.createObjectURL(
@@ -68,6 +73,9 @@ export default function App() {
   const [style, setStyle] = useState<PrintStyle>();
   const [localStyle, setLocalStyle] = useState<LocalStyle>();
   const deck = useRef<PrintStyle[]>([]);
+  const [resolution, setResolution] = useState(() => resolutionOf(active));
+  const redrawTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const redrawing = useRef(false);
   const layered = openai && mode !== 'direct';
   const calls = count * (layered ? 2 : 1) + Number(unified);
   const selected = drawingModels.find((m) => m.id === model);
@@ -127,7 +135,10 @@ export default function App() {
       () => new Worker(new URL('./generation/generation.worker.ts', import.meta.url), { type: 'module' }),
       (result) => {
         useQuiltStore.getState().acceptDocument(result.document, result.serialized);
-        setPendingPanels(undefined);
+        // Redrawing the current quilt must not discard finished paid panels.
+        if (!redrawing.current) setPendingPanels(undefined);
+        // Don't pull the slider back while it's still moving.
+        if (!redrawTimer.current) setResolution(resolutionOf(result.document));
         setBusy(false);
         setError('');
         const recovered = result.document.generationManifest?.model?.recoveredPanels;
@@ -150,17 +161,49 @@ export default function App() {
     if (!useQuiltStore.getState().document) {
       setBusy(true);
       setFeedback('Generating…');
-      instance.generate(randomRecipe());
+      instance.generate({ recipe: randomRecipe(), style: 'Original' });
     }
     return () => {
+      stopRedraw();
       instance.cancel();
       runner.current = null;
       window.removeEventListener('pagehide', flushWorkspace);
     };
   }, []);
 
+  // Local quilts are reproducible, so their recipe can be drawn again on another grid.
+  const manifest = active?.generationManifest;
+  const madeWith = manifest?.model ? undefined : manifest?.localStyle;
+  const redrawStyle = madeWith === 'Original' || isPrintStyle(madeWith) ? madeWith : undefined;
+  const redrawSource = collection.find((entry) => entry.id === manifest?.referenceId)?.value;
+  const canRedraw = !!redrawStyle && (!manifest?.referenceId || !!redrawSource);
+
+  function stopRedraw() {
+    clearTimeout(redrawTimer.current);
+    redrawTimer.current = undefined;
+    redrawing.current = false;
+  }
+  function changeResolution(value: number) {
+    setResolution(value);
+    if (!active || !canRedraw) return;
+    clearTimeout(redrawTimer.current);
+    redrawTimer.current = setTimeout(() => {
+      redrawTimer.current = undefined;
+      redrawing.current = true;
+      actionSequence.current++;
+      setError('');
+      setFeedback('');
+      runner.current?.generate({
+        recipe: { ...randomRecipe(active.seed), resolution: value },
+        reference: redrawSource,
+        style: redrawStyle!,
+      });
+    }, 100);
+  }
+
   function generate(reuse = false) {
     if (openai && (busy || (reuse ? !canReuse : !ready))) return;
+    stopRedraw();
     actionSequence.current++;
     setError('');
     setBusy(true);
@@ -191,18 +234,20 @@ export default function App() {
             seed: recipe.seed,
             wordless: !!recipe.controls?.wordlessMode,
           }
-        : { recipe, reference: source?.value, style: localStyle ?? deck.current.shift()! },
+        : { recipe: { ...recipe, resolution }, reference: source?.value, style: localStyle ?? deck.current.shift()! },
       setFeedback,
       setPendingPanels,
     );
   }
   function cancel() {
+    stopRedraw();
     actionSequence.current++;
     runner.current?.cancel();
     setBusy(false);
     setFeedback('Cancelled.');
   }
   function restore(serialized: string) {
+    stopRedraw();
     actionSequence.current++;
     setBusy(true);
     setError('');
@@ -218,6 +263,7 @@ export default function App() {
       return;
     }
     // Import is an explicit interruption, so pending generation cannot overwrite it.
+    stopRedraw();
     runner.current?.cancel();
     setBusy(false);
     setFeedback('');
@@ -351,6 +397,31 @@ export default function App() {
                   <option key={name}>{name}</option>
                 ))}
               </select>
+            </div>
+          )}
+          {!openai && (
+            <div className="sh-field">
+              <div className="range-label">
+                <label className="sh-label" htmlFor="resolution">
+                  Resolution
+                </label>
+                <output htmlFor="resolution">
+                  {resolution} × {quiltSize(resolution).canvasHeight}
+                </output>
+              </div>
+              <input
+                id="resolution"
+                className="sh-range"
+                type="range"
+                min={RESOLUTION.min}
+                max={RESOLUTION.max}
+                step={RESOLUTION.step}
+                value={resolution}
+                disabled={busy}
+                aria-valuetext={`${resolution} by ${quiltSize(resolution).canvasHeight} characters`}
+                onChange={({ target }) => changeResolution(Number(target.value))}
+              />
+              {active && !canRedraw && <span className="sh-help">Applies to the next quilt.</span>}
             </div>
           )}
           {openai && selected && (

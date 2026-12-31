@@ -22,7 +22,7 @@ import { buildCompositionDNA } from './composition/dna';
 import { expandComposition } from './grammar/expand';
 import { fitDrawing, inscribe } from './modelDrawing';
 import { renderLayers } from './layers';
-import { QUILT_SIZE } from '../domain/format';
+import { quiltSize } from '../domain/format';
 
 function titleFor(subject: string, seed: Seed): string {
   const words = subject
@@ -91,7 +91,9 @@ function compositionFromTopology(topology: TopologyDefinition): CompositionPlan 
 }
 
 export function generateQuilt(input: GenerateInput): QuiltDocument {
-  return compose({ ...input, controls: { ...input.controls, ...QUILT_SIZE } });
+  const document = compose({ ...input, controls: { ...input.controls, ...quiltSize(input.resolution) } });
+  if (input.resolution && document.generationManifest) document.generationManifest.resolution = document.text.width;
+  return document;
 }
 
 export function modelQuilt(
@@ -126,7 +128,16 @@ export function composedQuilt(
   localStyle?: PrintStyle,
 ) {
   return compose(
-    { seed, subject, controls: { ...QUILT_SIZE, recursionDepth: 0, wordlessMode: wordless } },
+    {
+      seed,
+      subject,
+      controls: {
+        canvasWidth: lines[0].length,
+        canvasHeight: lines.length,
+        recursionDepth: 0,
+        wordlessMode: wordless,
+      },
+    },
     { lines, model, referenceId, localStyle },
   );
 }
@@ -280,7 +291,14 @@ function compose(
   const base = {
     schemaVersion: '2.0' as const,
     // Model drawings can differ even with the same variation seed.
-    id: stableId(generated ? input.seed + generated.lines.join('\n') : input.seed, 'quilt', 0),
+    // Resolutions of one seed are separate quilts, so saving one keeps the others.
+    id: stableId(
+      generated
+        ? input.seed + generated.lines.join('\n')
+        : input.seed + (input.resolution ? '@' + input.resolution : ''),
+      'quilt',
+      0,
+    ),
     seed: input.seed,
     metadata,
     semanticField: semantic,

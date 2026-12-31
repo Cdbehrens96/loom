@@ -1,7 +1,7 @@
 import { memo, Fragment } from 'react';
 import type { QuiltDocument } from '../../domain/types';
 import { inks } from '../../domain/format';
-import { fontFamily, plate, SVG_CELL_METRICS } from '../svg/exportSvg';
+import { fontFamily, plate } from '../svg/exportSvg';
 
 export const TextQuiltSurface = memo(function TextQuiltSurface({
   document,
@@ -10,7 +10,7 @@ export const TextQuiltSurface = memo(function TextQuiltSurface({
   document: QuiltDocument;
   inverted: boolean;
 }) {
-  const { positions, baseline, viewBox } = plate(document);
+  const { positions, baseline, viewBox, fontSize } = plate(document);
   const { foreground, background } = inks(inverted);
   return (
     <svg
@@ -27,7 +27,7 @@ export const TextQuiltSurface = memo(function TextQuiltSurface({
         data-quilt-text="true"
         fill={foreground}
         fontFamily={fontFamily}
-        fontSize={SVG_CELL_METRICS.fontSize}
+        fontSize={fontSize}
         xmlSpace="preserve"
         style={{ whiteSpace: 'pre', fontVariantLigatures: 'none' }}
       >

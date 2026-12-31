@@ -1,7 +1,7 @@
 import type { GenerateInput, QuiltDocument } from '../domain/types';
 import type { LocalStyle } from '../domain/printStyle';
-import { composePrint } from './localPrint';
-import { QUILT_SIZE } from '../domain/format';
+import { composePrint, fit } from './localPrint';
+import { customResolution, QUILT_SIZE, quiltSize } from '../domain/format';
 import { isSafeGlyph } from '../domain/glyphWidth';
 import { SeededRandom } from '../utils/seededRandom';
 import { composedQuilt, generateQuilt } from './generate';
@@ -10,17 +10,33 @@ import { TextGrid } from '../domain/textGrid';
 import { drawMotif } from './motifs/library';
 import { reflectGlyph } from './layers';
 
-const { canvasWidth: w, canvasHeight: h } = QUILT_SIZE;
 type Grid = string[][];
 const countInk = (rows: Grid) => rows.reduce((sum, row) => sum + row.filter((c) => c !== ' ').length, 0);
-const blank = () => Array.from({ length: h }, () => Array<string>(w).fill(' '));
+const blank = (w: number, h: number) => Array.from({ length: h }, () => Array<string>(w).fill(' '));
+
+// Match a reference to the target resolution. Ink survives reduction; when
+// enlarging, each mark covers the cells that its original occupied.
+function resample(rows: Grid, scale: number): Grid {
+  const width = Math.max(1, Math.round(rows[0].length * scale)),
+    height = Math.max(1, Math.round(rows.length * scale));
+  if (scale <= 1) return fit(rows, width, height);
+  return Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => rows[Math.floor(y / scale)]?.[Math.floor(x / scale)] ?? ' '),
+  );
+}
 
 // Align old plates at cell scale. Discard inherited lettering and coloured emoji.
-function normalize(source: QuiltDocument) {
+function normalize(source: QuiltDocument, w: number = QUILT_SIZE.canvasWidth) {
+  const plateWidth = customResolution(source) ?? QUILT_SIZE.canvasWidth;
+  const cells = align(source, plateWidth, plateWidth / 2);
+  return plateWidth === w ? cells : resample(cells, w / plateWidth);
+}
+
+function align(source: QuiltDocument, w: number, h: number) {
   const { lines, width, height } = source.text;
   const left = Math.floor((w - width) / 2),
     top = Math.floor((h - height) / 2);
-  const cells = blank();
+  const cells = blank(w, h);
   for (let y = 0; y < h; y++) {
     const row = lines[y - top];
     if (!row) continue;
@@ -118,12 +134,12 @@ for (const [a, b] of [
 }
 
 // Pack intact groups into their original space. Reallocate only blank cells.
-function arrange(source: Grid, random: SeededRandom) {
-  const plate = blank();
+function arrange(source: Grid, random: SeededRandom, w: number, h: number) {
+  const plate = blank(w, h);
   const alignment = random.pick([0.22, 0.5, 0.78]);
   const align = random.bool();
   const faceIn = random.bool();
-  let roomForCopies = 2200 - countInk(source);
+  let roomForCopies = 2200 * (w / QUILT_SIZE.canvasWidth) ** 2 - countInk(source);
 
   function place(rows: Grid, left: number, top: number, width: number, height: number, depth: number) {
     const horizontal = depth < 2 ? divide(rows, true) : [],
@@ -174,6 +190,8 @@ function arrange(source: Grid, random: SeededRandom) {
 // Distance in character widths. Rows are twice as tall as columns. A pair of
 // sweeps gives a contour field around every mark, including open line art.
 function distances(rows: Grid) {
+  const w = rows[0].length,
+    h = rows.length;
   const d = rows.map((row) => row.map<number>((c) => (c === ' ' ? w + h : 0)));
   for (const sign of [1, -1]) {
     for (let y = sign === 1 ? 0 : h - 1; y >= 0 && y < h; y += sign) {
@@ -221,10 +239,12 @@ function distances(rows: Grid) {
 // One continuous grain for the whole print, so separated surfaces share
 // their light source and small details retain the original contrast.
 function engrave(rows: Grid, random: SeededRandom) {
+  const w = rows[0].length,
+    h = rows.length;
   const spacing = random.int(7, 17);
   const phase = random.range(0, Math.PI * 2);
-  const cx = random.int(24, 96),
-    cy = random.int(12, 48);
+  const cx = random.int(Math.round(w * 0.2), Math.round(w * 0.8)),
+    cy = random.int(Math.round(h * 0.2), Math.round(h * 0.8));
   const style = random.int(0, 5);
   const slope = random.pick([-1, 1]);
   const ink = random.pick(['█', '▀', '▄', '▓']);
@@ -263,6 +283,8 @@ function engrave(rows: Grid, random: SeededRandom) {
 // Use the deepest open space for one secondary impression. Either the whole
 // motif fits, with its breathing room, or nothing is transferred.
 function accent(plate: Grid, distances: number[][], budget: number, random: SeededRandom) {
+  const w = plate[0].length,
+    h = plate.length;
   let radius = 0,
     cx = 0,
     cy = 0;
@@ -289,7 +311,7 @@ function accent(plate: Grid, distances: number[][], budget: number, random: Seed
     'peaks',
     'gate',
   ] as const);
-  for (let size = Math.min(17, Math.floor(radius)); size >= 9; size -= 2) {
+  for (let size = Math.min(Math.round((17 * w) / QUILT_SIZE.canvasWidth), Math.floor(radius)); size >= 9; size -= 2) {
     const grid = TextGrid.blank(2 * size - 1, size);
     drawMotif(grid, kind, random.seed, random.pick(['·.·', '+ +', '0─0']), 0);
     const patch = crop(grid.toLines().map((line) => [...line]));
@@ -312,8 +334,11 @@ function accent(plate: Grid, distances: number[][], budget: number, random: Seed
 }
 
 function ground(plate: Grid, source: Grid, random: SeededRandom) {
+  const w = plate[0].length,
+    h = plate.length;
+  const area = (w / QUILT_SIZE.canvasWidth) ** 2;
   const ink = countInk(plate);
-  let budget = Math.min(420, Math.floor(ink * 0.27), 3000 - ink);
+  let budget = Math.floor(Math.min(420 * area, ink * 0.27, 3000 * area - ink));
   if (budget < 12) return;
   const d = distances(source);
   if (random.bool(0.5) && accent(plate, d, budget, random)) return;
@@ -345,8 +370,9 @@ function ground(plate: Grid, source: Grid, random: SeededRandom) {
 
 export function variationQuilt(recipe: GenerateInput, source: QuiltDocument) {
   const random = new SeededRandom(recipe.seed + '|' + source.id);
-  const original = crop(normalize(source));
-  const rows = original.length ? arrange(original, random) : normalize(generateQuilt(recipe));
+  const { canvasWidth: w, canvasHeight: h } = quiltSize(recipe.resolution);
+  const original = crop(normalize(source, w));
+  const rows = original.length ? arrange(original, random, w, h) : normalize(generateQuilt(recipe), w);
   const plate = engrave(rows, random);
   ground(plate, rows, random);
   const lines = plate.map((row) => row.join(''));
@@ -369,18 +395,38 @@ function subjects(rows: Grid, depth = 0): Grid[] {
   return parts.length ? parts.flatMap((part) => subjects(part, depth + 1)) : [rows];
 }
 
-export function localQuilt(recipe: GenerateInput, style: LocalStyle, reference?: QuiltDocument) {
+/** The same recipe, style and reference give the same composition at any resolution. */
+export function localQuilt(
+  { resolution, ...input }: GenerateInput,
+  style: LocalStyle,
+  reference?: QuiltDocument,
+): QuiltDocument {
+  const size = quiltSize(resolution);
+  const standard = size.canvasWidth === QUILT_SIZE.canvasWidth;
+  // Leave standard quilts exactly as they were before resolutions existed.
+  const recipe = standard ? input : { ...input, resolution: size.canvasWidth };
+  const doc = drawLocal(recipe, style, size, reference);
+  if (!standard && doc.generationManifest) doc.generationManifest.resolution = size.canvasWidth;
+  return doc;
+}
+
+function drawLocal(
+  recipe: GenerateInput,
+  style: LocalStyle,
+  size: ReturnType<typeof quiltSize>,
+  reference?: QuiltDocument,
+) {
   if (style === 'Original') {
     const doc = reference ? variationQuilt(recipe, reference) : generateQuilt(recipe);
     if (doc.generationManifest) doc.generationManifest.localStyle = style;
     return doc;
   }
   const base = reference ?? generateQuilt(recipe);
-  let rows = crop(normalize(base));
-  if (!rows.length) rows = crop(normalize(generateQuilt(recipe)));
+  let rows = crop(normalize(base, size.canvasWidth));
+  if (!rows.length) rows = crop(normalize(generateQuilt(recipe), size.canvasWidth));
   const random = new SeededRandom([recipe.seed, reference?.id, style].join('|'));
   const pieces = subjects(rows);
-  const plate = composePrint(style, rows, random.shuffle(pieces), random);
+  const plate = composePrint(style, rows, random.shuffle(pieces), random, size);
   const wordless = recipe.controls?.wordlessMode !== false;
   const lines = inscribe(
     plate.map((row) => row.join('')),

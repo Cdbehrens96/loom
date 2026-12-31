@@ -4,7 +4,14 @@
 leave space on the same square. **Invert** swaps black and white in the
 preview, PNG and SVG without changing the artwork.
 
-Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image. JSON keeps
+**Resolution** sets how many characters fill the square, from 40 × 20 to
+240 × 120. Moving it redraws the current local quilt from the same seed and
+style with fewer, larger or more, smaller characters. Below 70 columns there is
+only room for one or two motifs, so the picture simplifies. New local quilts keep the
+chosen resolution. OpenAI quilts are always 120 × 60.
+
+Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image, or
+larger above 120 columns so that the characters stay legible. JSON keeps
 the full document and recipe. Earlier saved quilts and favorites remain
 available. New quilts are usually wordless. About 1% have a short
 [Symbiotica inscription](docs/text-native-quilt.md).

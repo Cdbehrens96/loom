@@ -1,4 +1,4 @@
-import { QUILT_SIZE } from '../domain/format';
+import { QUILT_SIZE, RESOLUTION } from '../domain/format';
 import type { GenerationControls, TopologyFamily, VisualSchool } from '../domain/types';
 
 export type PresetId =
@@ -78,5 +78,5 @@ export function getPreset(id: string | undefined): PresetDefinition {
 }
 
 export function resolveControls(preset: PresetDefinition, overrides: Partial<GenerationControls> = {}): GenerationControls {
-  return { ...preset.controls, ...overrides, canvasWidth: Math.max(20, Math.min(120, overrides.canvasWidth ?? preset.controls.canvasWidth)), canvasHeight: Math.max(10, Math.min(60, overrides.canvasHeight ?? preset.controls.canvasHeight)), maxNodeCount: Math.max(80, Math.min(900, overrides.maxNodeCount ?? preset.controls.maxNodeCount)) };
+  return { ...preset.controls, ...overrides, canvasWidth: Math.max(20, Math.min(RESOLUTION.max, overrides.canvasWidth ?? preset.controls.canvasWidth)), canvasHeight: Math.max(10, Math.min(RESOLUTION.max / 2, overrides.canvasHeight ?? preset.controls.canvasHeight)), maxNodeCount: Math.max(80, Math.min(900, overrides.maxNodeCount ?? preset.controls.maxNodeCount)) };
 }

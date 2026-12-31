@@ -532,6 +532,8 @@ export type QualityReport = {
 };
 
 export type GenerationManifest = {
+  /** Present when the quilt fills its square at a non-standard character count. */
+  resolution?: number;
   schemaVersion: '1.0';
   generatorVersion: string;
   documentId: string;
@@ -574,6 +576,8 @@ export type GenerateInput = {
   presetId?: string;
   topologyFamily?: TopologyFamily;
   controls?: Partial<GenerationControls>;
+  /** Characters per row. Omit for the standard plate. */
+  resolution?: number;
   depth?: number;
   nodeBudget?: number;
   createdBy?: QuiltMetadata['createdBy'];

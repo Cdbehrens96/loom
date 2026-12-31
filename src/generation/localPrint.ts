@@ -4,12 +4,10 @@ import type { SeededRandom } from '../utils/seededRandom';
 import { reflectGlyph } from './layers';
 
 type Grid = string[][];
-const { canvasWidth: w, canvasHeight: h } = QUILT_SIZE;
-
 // Redraw small impressions on the same character grid. Keep the original
 // strokes at native size. In reduced copies, combine ink across each cell's
 // footprint so that fine outlines never fall between samples.
-function fit(source: Grid, width: number, height: number) {
+export function fit(source: Grid, width: number, height: number) {
   const sw = source[0].length,
     sh = source.length;
   const scale = Math.min(width / sw, height / sh);
@@ -64,7 +62,16 @@ type Tone = (mark: string) => string;
 const shadow: Tone = (c) => (c === ' ' ? ' ' : /[█▓▒▀▄]/.test(c) ? '▒' : /[░∴]/.test(c) ? '░' : '·');
 const bright: Tone = (c) => (c === ' ' ? ' ' : /[·.']/.test(c) ? '·' : /[█▓▒▀▄]/.test(c) ? '█' : '▀');
 
-export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], random: SeededRandom) {
+export function composePrint(
+  style: PrintStyle,
+  source: Grid,
+  pieces: Grid[],
+  random: SeededRandom,
+  { canvasWidth: w, canvasHeight: h }: { canvasWidth: number; canvasHeight: number } = QUILT_SIZE,
+) {
+  // Proportions are set for the standard plate. Scale them, but not the
+  // one- or two-cell margins, so every resolution shares a composition.
+  const n = (cells: number) => Math.round((cells * w) / QUILT_SIZE.canvasWidth);
   const plate = Array.from({ length: h }, () => Array<string>(w).fill(' '));
   const flip = random.bool();
   const main = pieces.length > 1 && random.bool(0.8) ? pieces[0] : source;
@@ -95,13 +102,13 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
   }
   switch (style) {
     case 'Quiet': {
-      const study = fit(main, random.int(38, 64), random.int(18, 28));
-      const left = random.int(13, Math.floor((w - study[0].length) / 2));
-      const top = random.int(6, h - study.length - 14);
+      const study = fit(main, random.int(n(38), n(64)), random.int(n(18), n(28)));
+      const left = random.int(n(13), Math.floor((w - study[0].length) / 2));
+      const top = random.int(n(6), h - study.length - n(14));
       const water = top + study.length + 2;
       print(study, left, top);
       if (random.bool(0.7)) {
-        line(water, left - 5, left + study[0].length + random.int(6, 19));
+        line(water, left - n(5), left + study[0].length + random.int(n(6), n(19)));
         for (let j = 0; j < Math.min(study.length, h - water - 2); j++) {
           if (j % 3 === 2) continue;
           const dx = random.int(-j, j);
@@ -115,7 +122,7 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
     case 'Offset': {
       // A descending pair or a diagonal procession of silhouettes.
       if (random.bool()) {
-        const a = fit(main, random.int(68, 88), random.int(30, 41));
+        const a = fit(main, random.int(n(68), n(88)), random.int(n(30), n(41)));
         const depth = random.int(2, 4);
         const dx = Math.floor((w - 8 - a[0].length) / depth);
         const dy = Math.floor((h - 8 - a.length) / depth);
@@ -127,15 +134,15 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
         }
         break;
       }
-      const a = fit(main, random.int(64, 81), random.int(36, 47));
-      const b = fit(mirror(other), w - a[0].length - 12, random.int(14, 23));
+      const a = fit(main, random.int(n(64), n(81)), random.int(n(36), n(47)));
+      const b = fit(mirror(other), w - a[0].length - n(12), random.int(n(14), n(23)));
       const up = random.bool();
       const left = random.int(2, 6),
         right = w - 4 - b[0].length;
       const top = up ? 4 : h - 4 - a.length;
       const end = up ? h - 5 - b.length : 5;
-      const dx = random.int(4, 9),
-        dy = up ? 3 : -3;
+      const dx = random.int(n(4), n(9)),
+        dy = up ? n(3) : -n(3);
       print(a, left + dx, top + dy, shadow);
       reserve(a, left, top);
       print(a, left, top);
@@ -143,7 +150,7 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
       const track = up ? end - 3 : end + b.length + 2;
       line(track, left + a[0].length + 3, w - 3);
       const rail = right + Math.floor(b[0].length / 2);
-      for (let i = 1; i < 16; i++) mark(rail, track + (up ? -i : i), i % 4 ? '│' : '┼');
+      for (let i = 1; i < n(16); i++) mark(rail, track + (up ? -i : i), i % 4 ? '│' : '┼');
       break;
     }
     case 'Sequence': {
@@ -151,7 +158,7 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
       const rows = cols === 2 ? 2 : random.int(1, 2);
       const cellW = w / cols,
         cellH = h / rows;
-      const rise = random.int(2, 6);
+      const rise = random.int(n(2), n(6));
       const reel = pieces.length > 1 && random.bool();
       const grow = random.bool(),
         alternate = random.bool();
@@ -173,8 +180,8 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
     case 'Perspective': {
       if (random.bool()) {
         // A sightline through a series of rectangular apertures.
-        const vx = random.int(43, 77),
-          vy = random.int(20, 40);
+        const vx = random.int(n(43), n(77)),
+          vy = random.int(n(20), n(40));
         const scale = random.range(0.34, 0.53);
         const frameCount = random.int(3, 6);
         for (let i = 0; i <= frameCount; i++) {
@@ -210,13 +217,13 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
           }
         break;
       }
-      const horizon = random.int(11, 26);
-      const vanish = random.int(99, 114);
+      const horizon = random.int(n(11), n(26));
+      const vanish = random.int(n(99), n(114));
       const count = random.int(3, 5);
       const ratio = random.range(0.46, 0.56);
       // Diminishing intervals and a ground plane share one vanishing point.
-      const pitch = random.int(24, 45);
-      for (let x = -170; x <= 270; x += pitch) {
+      const pitch = random.int(n(24), n(45));
+      for (let x = -n(170); x <= n(270); x += pitch) {
         for (let y = horizon + 2; y < h - 1; y++) {
           const u = Math.round(vanish + ((x - vanish) * (y - horizon)) / (h - 1 - horizon));
           mark(u, y, x > vanish ? '╲' : '╱');
@@ -232,8 +239,8 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
       const span = Math.floor((vanish - 3) * (1 - ratio)) - 3;
       for (let i = count - 1; i >= 0; i--) {
         const z = ratio ** i;
-        const base = horizon + Math.floor(z * (h - 7 - horizon));
-        const study = fit(main, Math.max(4, Math.round(z * span)), Math.max(3, Math.round(46 * z)));
+        const base = horizon + Math.floor(z * (h - n(7) - horizon));
+        const study = fit(main, Math.max(4, Math.round(z * span)), Math.max(3, Math.round(n(46) * z)));
         const left = Math.round(vanish + (3 - vanish) * z);
         const top = base - study.length;
         for (let y = top - 1; y <= base; y++) line(y, left - 1, left + study[0].length, ' ');
@@ -244,17 +251,17 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
     }
     case 'Monument': {
       const doubled = random.bool();
-      const tower = fit(main, doubled ? random.int(36, 50) : random.int(65, 89), random.int(38, 46));
+      const tower = fit(main, doubled ? random.int(n(36), n(50)) : random.int(n(65), n(89)), random.int(n(38), n(46)));
       const edge = center(doubled ? tower[0].length * 2 + 4 : tower[0].length);
-      const base = random.int(49, 52),
+      const base = random.int(n(49), n(52)),
         top = base - tower.length;
-      const pitch = random.int(4, 8);
+      const pitch = random.int(Math.max(3, n(4)), Math.max(3, n(8)));
       const arch = random.bool();
       // Twin figures flank a vertical beam or a single impression rises
       // between stepped pillars.
       if (doubled) {
-        const crown = fit(other, random.int(37, 66), Math.max(1, top - 6));
-        if (top > 10) print(crown, center(crown[0].length), top - 3 - crown.length);
+        const crown = fit(other, random.int(n(37), n(66)), Math.max(1, top - 6));
+        if (top > n(10)) print(crown, center(crown[0].length), top - 3 - crown.length);
         const beam = random.pick(['║', '░', '│']);
         for (let y = Math.max(2, top - 2); y < base; y++) {
           mark(w / 2 - 1, y, beam);
@@ -285,21 +292,21 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
       if (!doubled) reserve(tower, edge, top);
       print(tower, edge, top);
       for (let j = 0; j < 4; j++) {
-        const inset = Math.max(3, edge + 4 - j * 5);
+        const inset = Math.max(n(3), edge + n(4) - j * n(5));
         line(base + 1 + j * 2, inset, w - inset - 1, j === 0 ? '▀' : '─');
       }
       break;
     }
     case 'Woodcut': {
-      const block = fit(main, random.int(73, 116), random.int(38, 56));
+      const block = fit(main, random.int(n(73), n(116)), random.int(n(38), n(56)));
       const left = center(block[0].length),
         top = Math.floor((h - block.length) / 2);
-      const period = random.int(6, 14),
+      const period = random.int(Math.max(4, n(6)), Math.max(4, n(14))),
         phase = random.range(0, 6);
       const kind = random.int(0, 3);
-      const radius = random.int(36, 58);
-      const cx = random.int(39, 81),
-        cy = random.int(20, 40);
+      const radius = random.int(n(36), n(58));
+      const cx = random.int(n(39), n(81)),
+        cy = random.int(n(20), n(40));
       const diagonal = random.bool() ? 1 : -1;
       const reverse = random.bool();
       for (let y = 2; y < h - 2; y++)
@@ -307,7 +314,7 @@ export function composePrint(style: PrintStyle, source: Grid, pieces: Grid[], ra
           const a = x - cx,
             b = 2 * (y - cy),
             r = Math.hypot(a, b);
-          const band = [r, b + 6 * Math.sin(x / 15 + phase), a + b * diagonal, Math.abs(a) + Math.abs(b)][
+          const band = [r, b + n(6) * Math.sin(x / n(15) + phase), a + b * diagonal, Math.abs(a) + Math.abs(b)][
             kind
           ];
           const t = Math.cos((band * 2 * Math.PI) / period + phase);
