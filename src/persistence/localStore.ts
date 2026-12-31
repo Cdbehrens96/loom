@@ -6,6 +6,7 @@ const LEGACY_STORAGE_KEY = 'quilt-studio:workspace:v2';
 export type PersistedWorkspace = {
   activeDocument: string;
   inverted?: boolean;
+  look?: unknown;
   favorites: string[];
   saved: string[];
   history: GenerationRecord[];

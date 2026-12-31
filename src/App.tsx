@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Button, Dialog, Panel, TextField } from '@sheol/ui';
+import { Button, Dialog, TextField } from '@sheol/ui';
+import { Section, Slider } from './controls';
+import { DEFAULT_LOOK, LOOK_RANGES, type Look } from './domain/look';
 import { flushWorkspace, useQuiltStore } from './state/useQuiltStore';
 import { GenerationRunner, type PanelCheckpoint } from './generation/GenerationRunner';
 import type { QuiltDocument } from './domain/types';
@@ -351,14 +353,14 @@ export default function App() {
     try {
       if (kind === 'png') {
         setExportingPng(true);
-        download(`${active.id}.png`, await documentToPng(active, state.inverted));
+        download(`${active.id}.png`, await documentToPng(active, state.inverted, state.look));
       }
       if (kind === 'text') download(`${active.id}.txt`, documentToText(active), 'text/plain;charset=utf-8');
       if (kind === 'prompt')
         download(`${active.id}.prompt.txt`, quiltDocumentToPrompt(active), 'text/plain;charset=utf-8');
       if (kind === 'json') download(`${active.id}.json`, state.serialized, 'application/json');
       if (kind === 'svg')
-        download(`${active.id}.svg`, documentToSvg(active, state.inverted), 'image/svg+xml');
+        download(`${active.id}.svg`, documentToSvg(active, state.inverted, state.look), 'image/svg+xml');
       setError('');
       setFeedback('Downloaded.');
     } catch {
@@ -378,6 +380,18 @@ export default function App() {
       setError('Clipboard unavailable. Use TXT.');
     }
   }
+  function look(key: keyof Look, unit = '') {
+    const value = state.look[key];
+    return {
+      ...LOOK_RANGES[key],
+      value,
+      display: (unit === 'x' ? value.toFixed(2) : value) + unit,
+      onChange: (next: number) => state.setLook({ [key]: next }),
+    };
+  }
+  function resetLook(...keys: (keyof Look)[]) {
+    state.setLook(Object.fromEntries(keys.map((key) => [key, DEFAULT_LOOK[key]])));
+  }
   function saveLlmOutput() {
     const artifact = extractTextArtifact(llmOutput);
     if (!artifact.trim()) {
@@ -392,7 +406,7 @@ export default function App() {
   return (
     <main className="workspace">
       <section className="artboard" aria-label="Quilt artwork" aria-busy={busy}>
-        {active && <TextQuiltSurface document={active} inverted={state.inverted} />}
+        {active && <TextQuiltSurface document={active} inverted={state.inverted} look={state.look} />}
       </section>
       <aside className="actions" aria-label="Quilt actions">
         <header>
@@ -417,6 +431,18 @@ export default function App() {
               <span aria-hidden="true">↗</span>
             </Button>
           </div>
+          <div className="messages">
+            {busy && (
+              <Button size="sm" onClick={cancel}>
+                Cancel
+              </Button>
+            )}
+            <span role="status">
+              {feedback || (active && <span className="sh-sr-only">{active.metadata.title}</span>)}
+            </span>
+            {error && <div role="alert">{error}</div>}
+            {state.storageWarning && <div role="status">{state.storageWarning}</div>}
+          </div>
           {model && (
             <fieldset className="source" disabled={busy}>
               <legend className="sh-sr-only">Generator</legend>
@@ -430,148 +456,124 @@ export default function App() {
               </label>
             </fieldset>
           )}
-          {!openai && collection.length > 0 && (
-            <div className="sh-field">
-              <label className="sh-label" htmlFor="reference">
-                Reference
-              </label>
-              <select
-                className="sh-select"
-                id="reference"
-                disabled={busy}
-                value={source?.id ?? ''}
-                onChange={(e) => setReference(e.target.value)}
-              >
-                <option value="">None</option>
-                {collection.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.id.slice(-5)} · {entry.title.slice(0, 60)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
           {!openai && (
-            <div className="sh-field">
-              <label className="sh-label" htmlFor="local-composition">
-                Composition
-              </label>
-              <select
-                id="local-composition"
-                className="sh-select"
-                value={localStyle ?? ''}
-                disabled={busy || !canRedraw}
-                onChange={({ target }) => changeStyle(target.value)}
-              >
-                {!localStyle && <option value="">—</option>}
-                <option>Original</option>
-                {printStyles.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          {!openai && (
-            <div className="sh-field">
-              <div className="range-label">
-                <label className="sh-label" htmlFor="resolution">
-                  Resolution
-                </label>
-                <output htmlFor="resolution">
-                  {resolution} × {quiltSize(resolution).canvasHeight}
-                </output>
-              </div>
-              <input
-                id="resolution"
-                className="sh-range"
-                type="range"
-                min={RESOLUTION.min}
-                max={RESOLUTION.max}
-                step={RESOLUTION.step}
-                value={resolution}
-                disabled={busy}
-                aria-valuetext={`${resolution} by ${quiltSize(resolution).canvasHeight} characters`}
-                onChange={({ target }) => changeResolution(Number(target.value))}
-              />
-            </div>
-          )}
-          {!openai && (
-            <div className="sh-field">
-              <div className="range-label">
-                <label className="sh-label" htmlFor="characters">
-                  Characters
-                </label>
-                <output htmlFor="characters">{poolSize}</output>
-              </div>
-              <textarea
-                id="characters"
-                className="characters"
-                rows={4}
-                value={symbols.characters}
-                disabled={busy}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoComplete="off"
-                autoCorrect="off"
-                aria-invalid={rejected.length > 0}
-                aria-describedby="characters-help"
-                onChange={({ target }) => changeCharacters(target.value)}
-                onBlur={() => {
-                  if (!symbols.characters) resetCharacters();
-                }}
-              />
-              <div className="characters-foot">
-                <span id="characters-help" className="sh-help" role="status">
-                  {rejected.length > 0
-                    ? `Not supported: ${rejected.join(' ')}`
-                    : active && !canRedraw
-                      ? 'Changes apply to the next quilt.'
-                      : 'Type to add. Delete to remove.'}
-                </span>
-                {!defaultSymbols && (
-                  <Button type="button" size="sm" disabled={busy} onClick={resetCharacters}>
-                    Reset characters
-                  </Button>
+            <>
+              <Section id="layout" title="Layout">
+                {collection.length > 0 && (
+                  <div className="sh-field">
+                    <label className="sh-label" htmlFor="reference">
+                      Reference
+                    </label>
+                    <select
+                      className="sh-select"
+                      id="reference"
+                      disabled={busy}
+                      value={source?.id ?? ''}
+                      onChange={(e) => setReference(e.target.value)}
+                    >
+                      <option value="">None</option>
+                      {collection.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.id.slice(-5)} · {entry.title.slice(0, 60)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-              </div>
-            </div>
-          )}
-          {!openai && (
-            <div className="sh-field">
-              <div className="range-label">
-                <label className="sh-label" htmlFor="symbol-count">
-                  Number of symbols
-                </label>
-                <output htmlFor="symbol-count">
-                  {symbolCount} / {poolSize}
-                </output>
-              </div>
-              <input
-                id="symbol-count"
-                className="sh-range"
-                type="range"
-                min={1}
-                max={Math.max(1, poolSize)}
-                value={Math.max(1, symbolCount)}
-                disabled={busy || poolSize < 2}
-                aria-valuetext={`${symbolCount} of ${poolSize} symbols`}
-                onChange={({ target }) => changeSymbolCount(Number(target.value))}
-              />
-              {active && canRedraw && symbolCount < poolSize && (
-                <span className="sh-help in-use">In use: {usedCharacters(active.text.lines)}</span>
-              )}
-              <Button
-                type="button"
-                className="randomize"
-                disabled={busy || !canRedraw || !poolSize}
-                onClick={randomizeSymbols}
-              >
-                Randomize symbols
-              </Button>
-            </div>
+                <div className="sh-field">
+                  <label className="sh-label" htmlFor="local-composition">
+                    Composition
+                  </label>
+                  <select
+                    id="local-composition"
+                    className="sh-select"
+                    value={localStyle ?? ''}
+                    disabled={busy || !canRedraw}
+                    onChange={({ target }) => changeStyle(target.value)}
+                  >
+                    {!localStyle && <option value="">—</option>}
+                    <option>Original</option>
+                    {printStyles.map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </div>
+                <Slider
+                  id="resolution"
+                  label="Resolution"
+                  {...RESOLUTION}
+                  value={resolution}
+                  display={`${resolution} × ${quiltSize(resolution).canvasHeight}`}
+                  disabled={busy}
+                  onChange={changeResolution}
+                />
+              </Section>
+              <Section id="symbols" title="Symbols">
+                <div className="sh-field">
+                  <div className="range-label">
+                    <label className="sh-label" htmlFor="characters">
+                      Characters
+                    </label>
+                    <output htmlFor="characters">{poolSize}</output>
+                  </div>
+                  <textarea
+                    id="characters"
+                    className="characters"
+                    rows={4}
+                    value={symbols.characters}
+                    disabled={busy}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    aria-invalid={rejected.length > 0}
+                    aria-describedby="characters-help"
+                    onChange={({ target }) => changeCharacters(target.value)}
+                    onBlur={() => {
+                      if (!symbols.characters) resetCharacters();
+                    }}
+                  />
+                  <div className="characters-foot">
+                    <span id="characters-help" className="sh-help" role="status">
+                      {rejected.length > 0
+                        ? `Not supported: ${rejected.join(' ')}`
+                        : active && !canRedraw
+                          ? 'Changes apply to the next quilt.'
+                          : 'Type to add. Delete to remove.'}
+                    </span>
+                    {!defaultSymbols && (
+                      <Button type="button" size="sm" disabled={busy} onClick={resetCharacters}>
+                        Reset characters
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <Slider
+                  id="symbol-count"
+                  label="Number of symbols"
+                  min={1}
+                  max={Math.max(1, poolSize)}
+                  value={Math.max(1, symbolCount)}
+                  display={`${symbolCount} / ${poolSize}`}
+                  disabled={busy || poolSize < 2}
+                  onChange={changeSymbolCount}
+                />
+                {active && canRedraw && symbolCount < poolSize && (
+                  <span className="sh-help in-use">In use: {usedCharacters(active.text.lines)}</span>
+                )}
+                <Button
+                  type="button"
+                  className="randomize"
+                  disabled={busy || !canRedraw || !poolSize}
+                  onClick={randomizeSymbols}
+                >
+                  Randomize symbols
+                </Button>
+              </Section>
+            </>
           )}
           {openai && selected && (
-            <>
+            <Section id="prompt" title="Prompt">
               <div className="sh-field">
                 <label className="sh-label" htmlFor="model">
                   Model
@@ -688,7 +690,7 @@ export default function App() {
                 </span>
                 <span>Est. {estimate(selected, mode, count, unified)} / quilt</span>
               </div>
-            </>
+            </Section>
           )}
           {pendingPanels && !busy && (
             <Button type="button" size="sm" onClick={() => restore(pendingPanels.serialized)}>
@@ -708,28 +710,24 @@ export default function App() {
             </Button>
           )}
         </form>
-        <div className="pair">
-          <Button aria-pressed={state.inverted} onClick={state.invert}>
-            Invert <span aria-hidden="true">{state.inverted ? '◑' : '◐'}</span>
-          </Button>
-          <Button disabled={!active} onClick={copyText}>
-            Copy text
-          </Button>
-        </div>
-        <div className="messages">
-          {busy && (
-            <Button size="sm" onClick={cancel}>
-              Cancel
+        <Section id="appearance" title="Character style">
+          <Slider id="scale" label="Scale" {...look('scale', 'x')} />
+          <Slider id="width" label="Width" {...look('width', 'x')} />
+          <Slider id="height" label="Height" {...look('height', 'x')} />
+          <Slider id="weight" label="Weight" {...look('weight')} />
+          <div className="pair">
+            <Button aria-pressed={state.inverted} onClick={state.invert}>
+              Invert <span aria-hidden="true">{state.inverted ? '◑' : '◐'}</span>
             </Button>
-          )}
-          <span role="status">
-            {feedback || (active && <span className="sh-sr-only">{active.metadata.title}</span>)}
-          </span>
-          {error && <div role="alert">{error}</div>}
-          {state.storageWarning && <div role="status">{state.storageWarning}</div>}
-        </div>
-        <Panel className="files">
-          <h2>Export</h2>
+            <Button onClick={() => resetLook('scale', 'width', 'height', 'weight')}>Reset style</Button>
+          </div>
+        </Section>
+        <Section id="noise" title="Noise">
+          <Slider id="noise-strength" label="Strength" {...look('noiseStrength', '%')} />
+          <Slider id="noise-scale" label="Scale" {...look('noiseScale', '%')} disabled={!state.look.noiseStrength} />
+          <Button onClick={() => resetLook('noiseStrength', 'noiseScale')}>Reset noise</Button>
+        </Section>
+        <Section id="export" title="Export" initial={false}>
           <div className="pair">
             <Button disabled={!active || exportingPng} onClick={() => exportFile('png')}>
               PNG
@@ -764,10 +762,12 @@ export default function App() {
             hidden
             onChange={importFile}
           />
-        </Panel>
+          <Button disabled={!active} onClick={copyText}>
+            Copy text
+          </Button>
+        </Section>
         {collection.length > 0 && (
-          <details>
-            <summary>Saved quilts ({collection.length})</summary>
+          <Section id="saved" title={`Saved quilts (${collection.length})`} initial={false}>
             <div className="saved">
               {collection.map((entry) => (
                 <Button key={entry.id} onClick={() => restore(entry.value)}>
@@ -775,10 +775,9 @@ export default function App() {
                 </Button>
               ))}
             </div>
-          </details>
+          </Section>
         )}
-        <details>
-          <summary>LLM tools</summary>
+        <Section id="llm" title="LLM tools" initial={false}>
           <div className="saved">
             <Button disabled={!active} onClick={() => exportFile('prompt')}>
               Download prompt
@@ -793,7 +792,7 @@ export default function App() {
               Save LLM response
             </Button>
           </div>
-        </details>
+        </Section>
       </aside>
       <Dialog
         open={showLlmSaver}

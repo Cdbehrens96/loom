@@ -19,6 +19,18 @@ keeps its shape. **Randomize symbols** redraws the current quilt with a random
 choice instead. New quilts keep the pool and the number, but go back to similar
 symbols. **Reset characters** restores the defaults.
 
+**Character style** and **Noise** change how the characters are drawn, not which
+ones. **Scale** resizes each character inside its cell, which sets the space
+between them. **Width** and **Height** stretch it, from 0.25 to 5 times.
+**Weight** thickens or thins the strokes. **Noise** pushes characters off the
+grid: **Strength** is how far, and **Scale** is the size of the waves. A small
+scale jitters each character and a large one bends the whole picture. Both are
+percentages of the picture, so the effect holds at any resolution. Like
+**Invert**, these settings apply to every quilt, the PNG and the SVG. They are
+not part of the TXT or JSON.
+
+Every group of controls folds away. Loom remembers which were left open.
+
 Copy or TXT gives the exact rows. PNG and SVG export a 1104 × 1104 image, or
 larger above 120 columns so that the characters stay legible. JSON keeps
 the full document and recipe. Earlier saved quilts and favorites remain

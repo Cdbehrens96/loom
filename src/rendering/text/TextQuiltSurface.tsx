@@ -1,16 +1,19 @@
 import { memo, Fragment } from 'react';
 import type { QuiltDocument } from '../../domain/types';
+import type { Look } from '../../domain/look';
 import { inks } from '../../domain/format';
 import { fontFamily, plate } from '../svg/exportSvg';
 
 export const TextQuiltSurface = memo(function TextQuiltSurface({
   document,
   inverted,
+  look,
 }: {
   document: QuiltDocument;
   inverted: boolean;
+  look: Look;
 }) {
-  const { positions, baseline, viewBox, fontSize } = plate(document);
+  const { row, viewBox, fontSize, transform, stroke } = plate(document, look);
   const { foreground, background } = inks(inverted);
   return (
     <svg
@@ -28,12 +31,16 @@ export const TextQuiltSurface = memo(function TextQuiltSurface({
         fill={foreground}
         fontFamily={fontFamily}
         fontSize={fontSize}
+        transform={transform}
+        stroke={stroke && (stroke.bold ? foreground : background)}
+        strokeWidth={stroke?.width}
+        strokeLinejoin={stroke && 'round'}
         xmlSpace="preserve"
         style={{ whiteSpace: 'pre', fontVariantLigatures: 'none' }}
       >
         {document.text.lines.map((line, i) => (
           <Fragment key={i}>
-            <text x={positions} y={baseline(i)} style={{ whiteSpace: 'pre' }}>
+            <text {...row(i)} style={{ whiteSpace: 'pre' }}>
               {line}
             </text>
             {i < document.text.height - 1 ? '\n' : ''}

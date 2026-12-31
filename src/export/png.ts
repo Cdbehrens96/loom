@@ -1,9 +1,10 @@
 import type { QuiltDocument } from '../domain/types';
+import type { Look } from '../domain/look';
 import { documentToSvg } from '../rendering/svg/exportSvg';
 
 /** Rasterize the same plate as SVG export, independent of viewport size and device scale. */
-export async function documentToPng(quilt: QuiltDocument, inverted = false): Promise<Blob> {
-  const svg = new Blob([documentToSvg(quilt, inverted)], { type: 'image/svg+xml;charset=utf-8' });
+export async function documentToPng(quilt: QuiltDocument, inverted = false, look?: Look): Promise<Blob> {
+  const svg = new Blob([documentToSvg(quilt, inverted, look)], { type: 'image/svg+xml;charset=utf-8' });
   const url = URL.createObjectURL(svg);
   try {
     const image = new Image();

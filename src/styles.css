@@ -24,7 +24,7 @@ body, h1, h2 { margin: 0; }
 }
 .text-surface { display: block; width: 100%; height: 100%; }
 :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-.actions, .generator, .primary, .saved, .files, .pair, .bridge-fields {
+.actions, .generator, .primary, .saved, .section-body, .pair, .bridge-fields {
   display: grid;
   gap: var(--sheol-space);
 }
@@ -36,13 +36,13 @@ body, h1, h2 { margin: 0; }
   padding: 0 0 16px;
 }
 h1 { font-size: 40px; letter-spacing: -2px; }
-h2, .actions header span { font: 13px monospace; text-transform: uppercase; }
+summary, .actions header span { font: 13px monospace; text-transform: uppercase; }
 .primary { --sheol-blue: var(--sheol-white); filter: invert(1); }
 .primary strong { font-size: 17px; }
 .primary span { font-size: 21px; }
 .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .messages {
-  min-height: 36px;
+  min-height: 24px;
   font-size: 14px;
   display: flex;
   gap: 8px;
@@ -51,8 +51,7 @@ h2, .actions header span { font: 13px monospace; text-transform: uppercase; }
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
-.files { padding: 16px; gap: 16px; }
-details { border-bottom: var(--sheol-line); font-size: 14px; }
+details { border-bottom: var(--sheol-line); }
 summary { cursor: pointer; padding: 14px 0; }
 .saved { max-height: 40vh; overflow: auto; padding: 8px; overflow-wrap: anywhere; }
 .bridge-fields { grid-template-columns: minmax(0, 1fr); }
@@ -65,8 +64,6 @@ textarea { font: 14px monospace; resize: vertical; border: var(--sheol-line); pa
   .workspace { grid-template-columns: minmax(0, 600px); padding: 12px; }
   .actions header { padding-bottom: 4px; }
   h1 { font-size: 30px; }
-  .messages { min-height: 20px; }
-  .files { padding: 8px; gap: 8px; }
 }
 .source { display: flex; justify-content: space-between; margin: 0; padding: 0; border: 0; }
 .source label, .scene-option { display: flex; align-items: center; gap: var(--sheol-space); min-height: 42px; font-size: 14px; cursor: pointer; }
@@ -81,10 +78,11 @@ textarea { font: 14px monospace; resize: vertical; border: var(--sheol-line); pa
 }
 .range-label { display: flex; justify-content: space-between; align-items: baseline; }
 .range-label output { font: 13px monospace; }
-.generator .sh-range { margin: 0; min-height: 28px; cursor: pointer; }
-.generator .sh-range:disabled { cursor: default; }
+.actions .sh-range { margin: 0; min-height: 28px; cursor: pointer; }
+.actions .sh-range:disabled { cursor: default; }
 .characters { width: 100%; min-width: 0; margin: 0; font: 16px/1.4 Menlo, Consolas, 'DejaVu Sans Mono', monospace; letter-spacing: 3px; word-break: break-all; font-variant-ligatures: none; }
 .characters-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--sheol-space); min-height: 34px; }
 .characters-foot .sh-button { flex: none; }
 .in-use { overflow-wrap: anywhere; letter-spacing: 1px; }
 .randomize { width: 100%; margin-top: var(--sheol-space); }
+.section-body { grid-template-columns: minmax(0, 1fr); padding: 2px 0 20px; }
